@@ -1,0 +1,32 @@
+using Supabase.Postgrest.Attributes;
+using Supabase.Postgrest.Models;
+
+namespace Compute.Models;
+
+[Table("jobs")]
+public class Job : BaseModel
+{
+    [PrimaryKey("id", false)]
+    public long Id { get; set; }
+
+    [Column("title")]
+    public string Title { get; set; } = "";
+
+    [Column("input_range")]
+    public string InputRange { get; set; } = "";
+
+    [Column("max_file_size_mb")]
+    public decimal MaxFileSizeMb { get; set; } = 10;
+
+    [Column("output_format")]
+    public string OutputFormat { get; set; } = "json";
+
+    [Column("status")]
+    public string Status { get; set; } = "open";
+
+    [Column("deleted_at")]
+    public DateTime? DeletedAt { get; set; }
+
+    [Column("created_at")]
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}

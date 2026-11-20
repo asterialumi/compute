@@ -1,0 +1,45 @@
+﻿@inherits LayoutComponentBase
+
+<div class="min-h-screen bg-[#0b0f14] text-[#e6edf3] flex flex-col font-sans">
+    <header class="border-b border-[#222d3b] bg-[#11171e]/90 sticky top-0 z-30 backdrop-blur-sm">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
+            <div class="flex items-center space-x-6 sm:space-x-8">
+                <a href="" class="flex items-center space-x-1.5 font-semibold text-base sm:text-lg tracking-tight text-[#e6edf3] hover:text-white transition-colors">
+                    <span>Compute</span>
+                    <span class="inline-block h-2 w-2 rounded-full bg-[#e5b83a]" aria-hidden="true"></span>
+                </a>
+                <nav class="flex items-center space-x-1 sm:space-x-2 text-sm font-medium">
+                    <NavLink class="px-3 py-1.5 rounded-md text-[#8b9bb4] hover:text-[#e6edf3] hover:bg-[#17202a] transition-colors" href="" Match="NavLinkMatch.All">
+                        Jobs
+                    </NavLink>
+                    <NavLink class="px-3 py-1.5 rounded-md text-[#8b9bb4] hover:text-[#e6edf3] hover:bg-[#17202a] transition-colors" href="volunteer">
+                        Donate a tab
+                    </NavLink>
+                </nav>
+            </div>
+            <div class="flex items-center space-x-4">
+                <div class="flex items-center space-x-2 font-mono text-xs text-[#8b9bb4] bg-[#0b0f14] px-2.5 py-1 rounded border border-[#222d3b]">
+                    <span class="inline-block h-1.5 w-1.5 rounded-full bg-[#e5b83a]"></span>
+                    <span>WASM GRID</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8">
+        @Body
+    </main>
+
+    <footer class="border-t border-[#222d3b] bg-[#11171e] py-6 text-xs text-[#8b9bb4]">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div class="flex items-center space-x-2 font-mono">
+                <span class="text-[#e6edf3]">Compute</span>
+                <span>·</span>
+                <span>Distributed browser volunteer compute</span>
+            </div>
+            <div class="text-[#8b9bb4]/70 font-mono">
+                Application Development · CIT-U
+            </div>
+        </div>
+    </footer>
+</div>

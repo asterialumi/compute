@@ -1,0 +1,344 @@
+@page "/jobs/{Id:long}"
+@inject Supabase.Client Db
+@inject NavigationManager Nav
+@implements IDisposable
+
+<div class="space-y-8">
+    <!-- Breadcrumb & Actions -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b border-[#222d3b]">
+        <div class="space-y-1">
+            <div class="flex items-center space-x-2 text-xs font-mono text-[#8b9bb4]">
+                <a href="jobs" class="hover:text-[#e6edf3] transition-colors">← Jobs</a>
+                <span>/</span>
+                <span>Job #@Id</span>
+            </div>
+            @if (job != null)
+            {
+                <h1 class="text-2xl font-semibold tracking-tight text-[#e6edf3] flex items-center space-x-3">
+                    <span>@job.Title</span>
+                    <span class="px-2.5 py-0.5 rounded text-xs font-mono uppercase tracking-wider border @GetStatusBadgeClasses(job.Status)">
+                        @job.Status
+                    </span>
+                </h1>
+            }
+        </div>
+
+        @if (job != null)
+        {
+            <div class="flex items-center space-x-3">
+                <a href="volunteer?jobId=@job.Id"
+                   class="px-4 py-2 rounded-md bg-[#e5b83a] text-[#0b0f14] font-medium text-sm hover:bg-[#f0c54f] active:bg-[#d4a82b] transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
+                    Donate a tab to this job
+                </a>
+                <button @onclick="SoftDeleteThisJob"
+                        disabled="@isDeleting"
+                        class="px-3 py-2 rounded-md border border-red-500/30 text-red-400 hover:text-red-300 hover:bg-red-950/20 text-sm disabled:opacity-40 transition-all">
+                    @(isDeleting ? "Archiving..." : "Archive job")
+                </button>
+            </div>
+        }
+    </div>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="p-4 rounded-md border border-red-500/30 bg-red-950/30 text-red-300 text-sm flex items-center justify-between">
+            <span>@errorMessage</span>
+            <button @onclick="() => errorMessage = null" class="text-red-400 hover:text-red-200">✕</button>
+        </div>
+    }
+
+    @if (isLoading)
+    {
+        <div class="py-16 flex flex-col items-center justify-center space-y-3 text-[#8b9bb4]">
+            <span class="inline-block h-3 w-3 rounded-full bg-[#e5b83a] animate-ping"></span>
+            <p class="font-mono text-xs">LOADING JOB & CHUNK TELEMETRY...</p>
+        </div>
+    }
+    else if (job == null)
+    {
+        <div class="py-16 text-center rounded-lg border border-dashed border-[#222d3b] bg-[#11171e]/50 p-12">
+            <p class="text-base text-[#e6edf3] font-medium">Job not found or has been archived.</p>
+            <a href="jobs" class="text-xs text-[#e5b83a] hover:underline mt-2 inline-block font-mono">Return to jobs queue →</a>
+        </div>
+    }
+    else
+    {
+        <!-- Job Metadata Panel -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 rounded-lg border border-[#222d3b] bg-[#11171e] text-xs font-mono">
+            <div>
+                <span class="text-[#8b9bb4] block mb-1">INPUT RANGE</span>
+                <span class="text-[#e6edf3]">@job.InputRange</span>
+            </div>
+            <div>
+                <span class="text-[#8b9bb4] block mb-1">OUTPUT FORMAT</span>
+                <span class="text-[#e6edf3]">@job.OutputFormat</span>
+            </div>
+            <div>
+                <span class="text-[#8b9bb4] block mb-1">MAX FILE SIZE</span>
+                <span class="text-[#e6edf3]">@job.MaxFileSizeMb MB</span>
+            </div>
+            <div>
+                <span class="text-[#8b9bb4] block mb-1">CREATED AT</span>
+                <span class="text-[#e6edf3]">@job.CreatedAt.ToLocalTime().ToString("g")</span>
+            </div>
+        </div>
+
+        <!-- FIREFLY CHUNK FIELD (Main Data Visualization) -->
+        <div class="rounded-lg border border-[#222d3b] bg-[#11171e] p-6 space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-[#222d3b]">
+                <div class="space-y-1">
+                    <h2 class="text-base font-semibold text-[#e6edf3] flex items-center space-x-2">
+                        <span>Chunk Field</span>
+                        <span class="text-xs font-mono font-normal text-[#8b9bb4]">(Data-driven grid)</span>
+                    </h2>
+                    <p class="text-xs text-[#8b9bb4]">
+                        Each cell represents one workload unit. Lights indicate active tab execution and completed chunks.
+                    </p>
+                </div>
+
+                <!-- Readout & Lights On Volunteer Stat -->
+                <div class="flex items-center space-x-4 font-mono text-xs">
+                    <div class="flex items-center space-x-2 bg-[#0b0f14] px-3 py-1.5 rounded border border-[#222d3b]">
+                        <span class="text-[#8b9bb4]">COMPLETED:</span>
+                        <span class="text-[#e6edf3] font-semibold">@completedCount / @chunks.Count</span>
+                        <span class="text-[#e5b83a]">(@completionPercentage%)</span>
+                    </div>
+
+                    <div class="flex items-center space-x-2 bg-[#0b0f14] px-3 py-1.5 rounded border border-[#222d3b]">
+                        <span class="inline-block h-2 w-2 rounded-full @(activeVolunteersCount > 0 ? "bg-[#e5b83a] animate-pulse" : "bg-[#2d3b4e]")"></span>
+                        <span class="text-[#8b9bb4]">LIGHTS ON:</span>
+                        <span class="text-[#e5b83a] font-semibold">@activeVolunteersCount @(activeVolunteersCount == 1 ? "volunteer" : "volunteers")</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Visual Legend -->
+            <div class="flex flex-wrap items-center gap-6 text-xs font-mono text-[#8b9bb4] bg-[#0b0f14] p-3 rounded border border-[#222d3b]">
+                <div class="flex items-center space-x-2">
+                    <div class="h-4 w-4 rounded-xs border border-[#2d3b4e] bg-[#17202a]"></div>
+                    <span>Pending (Unclaimed)</span>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <div class="h-4 w-4 rounded-xs border border-[#e5b83a] bg-[#e5b83a]/75 firefly-running"></div>
+                    <span>Running (Active Volunteer Tab)</span>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <div class="h-4 w-4 rounded-xs border border-[#e5b83a] bg-[#e5b83a]"></div>
+                    <span>Done (Result Verified)</span>
+                </div>
+            </div>
+
+            <!-- The Grid of Cells -->
+            <div class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-12 gap-2.5">
+                @foreach (var chunk in chunks.OrderBy(c => c.ChunkIndex))
+                {
+                    var isSelected = selectedChunk?.Id == chunk.Id;
+                    var cellClasses = chunk.Status switch
+                    {
+                        "done" => "bg-[#e5b83a] text-[#0b0f14] border-[#e5b83a] font-semibold",
+                        "running" => "bg-[#e5b83a]/80 text-[#0b0f14] border-[#e5b83a] firefly-running font-medium",
+                        _ => "bg-[#17202a] text-[#8b9bb4] border-[#2d3b4e] hover:border-[#8b9bb4]"
+                    };
+
+                    <button @onclick="() => selectedChunk = chunk"
+                            title="Chunk #@chunk.ChunkIndex: @chunk.Status @(!string.IsNullOrEmpty(chunk.VolunteerLabel) ? $"({chunk.VolunteerLabel})" : "")"
+                            class="h-10 rounded-md border flex flex-col items-center justify-center p-1 font-mono text-xs transition-all cursor-pointer @cellClasses @(isSelected ? "ring-2 ring-white ring-offset-2 ring-offset-[#0b0f14]" : "")">
+                        <span>#@chunk.ChunkIndex</span>
+                    </button>
+                }
+            </div>
+
+            <!-- Chunk Inspector Panel (Hover / Selected details) -->
+            @if (selectedChunk != null)
+            {
+                <div class="p-4 rounded-md border border-[#222d3b] bg-[#0b0f14] text-xs font-mono space-y-2">
+                    <div class="flex items-center justify-between border-b border-[#222d3b] pb-2">
+                        <span class="text-[#e6edf3] font-semibold">Chunk Inspector: #@selectedChunk.ChunkIndex</span>
+                        <span class="uppercase tracking-wider px-2 py-0.5 rounded border @GetChunkStatusClasses(selectedChunk.Status)">
+                            @selectedChunk.Status
+                        </span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[#8b9bb4]">
+                        <div>Slice: <span class="text-[#e6edf3]">@selectedChunk.InputSlice</span></div>
+                        <div>Volunteer Node: <span class="text-[#e5b83a]">@(selectedChunk.VolunteerLabel ?? "unassigned")</span></div>
+                        <div>Completed: <span class="text-[#e6edf3]">@(selectedChunk.CompletedAt?.ToLocalTime().ToString("g") ?? "pending")</span></div>
+                    </div>
+                    @if (!string.IsNullOrEmpty(selectedChunk.ResultData))
+                    {
+                        <div class="pt-2 border-t border-[#222d3b]/50">
+                            <span class="text-[#8b9bb4] block mb-1">Result Payload:</span>
+                            <pre class="p-2 rounded bg-[#11171e] text-[#e5b83a] overflow-x-auto text-[11px]">@selectedChunk.ResultData</pre>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <!-- Chunk Table View -->
+        <div class="rounded-lg border border-[#222d3b] bg-[#11171e] overflow-hidden">
+            <div class="p-4 border-b border-[#222d3b] flex items-center justify-between">
+                <h3 class="text-sm font-semibold text-[#e6edf3]">Work Units Telemetry</h3>
+                <span class="text-xs font-mono text-[#8b9bb4]">Auto-refreshes every 5s</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs font-mono">
+                    <thead class="bg-[#0b0f14] text-[#8b9bb4] border-b border-[#222d3b]">
+                        <tr>
+                            <th class="p-3">Index</th>
+                            <th class="p-3">Input Slice</th>
+                            <th class="p-3">Status</th>
+                            <th class="p-3">Volunteer Node</th>
+                            <th class="p-3">Completed At</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-[#222d3b] text-[#e6edf3]">
+                        @foreach (var c in chunks.OrderBy(c => c.ChunkIndex))
+                        {
+                            <tr class="hover:bg-[#17202a]/50">
+                                <td class="p-3">#@c.ChunkIndex</td>
+                                <td class="p-3 text-[#8b9bb4]">@c.InputSlice</td>
+                                <td class="p-3">
+                                    <span class="px-2 py-0.5 rounded text-[10px] uppercase border @GetChunkStatusClasses(c.Status)">
+                                        @c.Status
+                                    </span>
+                                </td>
+                                <td class="p-3 text-[#e5b83a]">@(c.VolunteerLabel ?? "—")</td>
+                                <td class="p-3 text-[#8b9bb4]">@(c.CompletedAt?.ToLocalTime().ToString("T") ?? "—")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public long Id { get; set; }
+
+    private Job? job;
+    private List<WorkChunk> chunks = new();
+    private WorkChunk? selectedChunk;
+    private bool isLoading = true;
+    private bool isDeleting = false;
+    private string? errorMessage;
+    private PeriodicTimer? pollTimer;
+    private CancellationTokenSource cts = new();
+
+    private int completedCount => chunks.Count(c => c.Status == "done");
+    private int completionPercentage => chunks.Count > 0 ? (int)Math.Round((double)completedCount / chunks.Count * 100) : 0;
+    private int activeVolunteersCount => chunks.Where(c => c.Status == "running" && !string.IsNullOrEmpty(c.VolunteerLabel))
+                                               .Select(c => c.VolunteerLabel)
+                                               .Distinct()
+                                               .Count();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadJobAndChunks();
+        StartPolling();
+    }
+
+    private async Task LoadJobAndChunks()
+    {
+        try
+        {
+            errorMessage = null;
+
+            // Fast Habit 2: Single query with Where filter in database
+            var jobRes = await Db.From<Job>()
+                .Where(j => j.Id == Id && j.DeletedAt == null)
+                .Get();
+
+            job = jobRes.Models.FirstOrDefault();
+
+            if (job != null)
+            {
+                // Fast Habit 3: Single query for all chunks of this job (no N+1)
+                var chunkRes = await Db.From<WorkChunk>()
+                    .Where(c => c.JobId == Id)
+                    .Order(c => c.ChunkIndex, Ordering.Ascending)
+                    .Get();
+
+                chunks = chunkRes.Models;
+
+                if (selectedChunk != null)
+                {
+                    selectedChunk = chunks.FirstOrDefault(c => c.Id == selectedChunk.Id);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error loading data: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void StartPolling()
+    {
+        // 5-second lightweight polling on detail page only
+        pollTimer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                while (await pollTimer.WaitForNextTickAsync(cts.Token))
+                {
+                    await InvokeAsync(async () =>
+                    {
+                        await LoadJobAndChunks();
+                        StateHasChanged();
+                    });
+                }
+            }
+            catch (OperationCanceledException) { }
+        });
+    }
+
+    private async Task SoftDeleteThisJob()
+    {
+        if (job == null) return;
+        try
+        {
+            isDeleting = true; // Protect from double clicks
+
+            // Soft delete: update deleted_at timestamp
+            await Db.From<Job>()
+                .Where(j => j.Id == job.Id)
+                .Set(j => j.DeletedAt!, DateTime.UtcNow)
+                .Update();
+
+            Nav.NavigateTo("jobs");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Failed to archive job: {ex.Message}";
+            isDeleting = false;
+        }
+    }
+
+    private string GetStatusBadgeClasses(string status) => status switch
+    {
+        "completed" => "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a]",
+        "in_progress" => "border-[#e5b83a]/50 bg-[#17202a] text-[#e5b83a]",
+        _ => "border-[#222d3b] bg-[#0b0f14] text-[#8b9bb4]"
+    };
+
+    private string GetChunkStatusClasses(string status) => status switch
+    {
+        "done" => "border-[#e5b83a] text-[#e5b83a]",
+        "running" => "border-[#e5b83a]/50 text-[#e5b83a]",
+        _ => "border-[#222d3b] text-[#8b9bb4]"
+    };
+
+    public void Dispose()
+    {
+        cts.Cancel();
+        pollTimer?.Dispose();
+        cts.Dispose();
+    }
+}

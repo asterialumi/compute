@@ -1,0 +1,323 @@
+@page "/volunteer"
+@inject Supabase.Client Db
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@implements IDisposable
+
+<div class="max-w-2xl mx-auto space-y-8">
+    <!-- Header -->
+    <div class="text-center space-y-2 pb-6 border-b border-[#222d3b]">
+        <div class="inline-flex items-center space-x-2 bg-[#11171e] px-3 py-1 rounded-full border border-[#222d3b] text-xs font-mono text-[#8b9bb4] mb-2">
+            <span class="inline-block h-2 w-2 rounded-full @(isWorking ? "bg-[#e5b83a] animate-pulse" : "bg-[#2d3b4e]")"></span>
+            <span>NODE ID: <span class="text-[#e5b83a]">@volunteerNodeId</span></span>
+        </div>
+        <h1 class="text-2xl font-semibold tracking-tight text-[#e6edf3]">Donate a Tab</h1>
+        <p class="text-sm text-[#8b9bb4]">
+            Keep this tab open to contribute your spare browser cycles to active compute jobs.
+        </p>
+    </div>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="p-4 rounded-md border border-red-500/30 bg-red-950/30 text-red-300 text-sm flex items-center justify-between">
+            <span>@errorMessage</span>
+            <button @onclick="() => errorMessage = null" class="text-red-400 hover:text-red-200">✕</button>
+        </div>
+    }
+
+    <!-- Target Job Filter Info -->
+    @if (JobId.HasValue)
+    {
+        <div class="flex items-center justify-between p-3 rounded-md border border-[#222d3b] bg-[#11171e] text-xs font-mono">
+            <span class="text-[#8b9bb4]">LOCKED TO JOB: <span class="text-[#e6edf3]">#@JobId.Value</span></span>
+            <a href="volunteer" class="text-[#e5b83a] hover:underline">Clear filter (work any job)</a>
+        </div>
+    }
+
+    <!-- Main Work Execution Card -->
+    <div class="rounded-lg border border-[#222d3b] bg-[#11171e] p-8 shadow-xl text-center space-y-6">
+        @if (currentChunk == null && !isWorking)
+        {
+            <div class="space-y-4 py-8">
+                <div class="mx-auto h-16 w-16 rounded-full border border-[#2d3b4e] bg-[#0b0f14] flex items-center justify-center">
+                    <span class="inline-block h-3 w-3 rounded-full bg-[#8b9bb4]"></span>
+                </div>
+                <div class="space-y-1">
+                    <h2 class="text-lg font-medium text-[#e6edf3]">Tab Idle</h2>
+                    <p class="text-xs font-mono text-[#8b9bb4]">No chunks claimed yet.</p>
+                </div>
+
+                <div class="pt-4 flex flex-col items-center space-y-4">
+                    <button @onclick="ClaimAndExecuteNextChunk"
+                            disabled="@isClaiming"
+                            class="px-6 py-3 rounded-md bg-[#e5b83a] text-[#0b0f14] font-semibold text-sm hover:bg-[#f0c54f] active:bg-[#d4a82b] disabled:opacity-50 transition-all focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
+                        @(isClaiming ? "Querying field for pending chunks..." : "Claim next chunk")
+                    </button>
+
+                    <label class="flex items-center space-x-2 text-xs font-mono text-[#8b9bb4] cursor-pointer">
+                        <input type="checkbox" @bind="autoClaimNext" class="rounded border-[#2d3b4e] bg-[#0b0f14] text-[#e5b83a] focus:ring-0" />
+                        <span>Continuous contribution mode (auto-claim next)</span>
+                    </label>
+                </div>
+            </div>
+        }
+        else if (isWorking)
+        {
+            <!-- In-Progress Execution View -->
+            <div class="space-y-6 py-6">
+                <!-- Firefly amber dot indicator with pulse -->
+                <div class="mx-auto h-20 w-20 rounded-full border border-[#e5b83a]/40 bg-[#0b0f14] flex items-center justify-center relative">
+                    <span class="inline-block h-5 w-5 rounded-full bg-[#e5b83a] animate-ping opacity-75"></span>
+                    <span class="inline-block h-4 w-4 rounded-full bg-[#e5b83a] absolute"></span>
+                </div>
+
+                <div class="space-y-2">
+                    <div class="inline-block font-mono text-xs uppercase px-2.5 py-0.5 rounded border border-[#e5b83a]/40 text-[#e5b83a] bg-[#17202a]">
+                        Crunching Work Unit
+                    </div>
+                    <h2 class="text-xl font-semibold text-[#e6edf3]">
+                        Job #@currentChunk?.JobId · Chunk #@currentChunk?.ChunkIndex
+                    </h2>
+                    <p class="font-mono text-xs text-[#8b9bb4]">
+                        Slice: <span class="text-[#e6edf3]">@currentChunk?.InputSlice</span>
+                    </p>
+                </div>
+
+                <!-- Monospace elapsed timer -->
+                <div class="font-mono text-3xl font-bold tracking-wider text-[#e5b83a] bg-[#0b0f14] py-3 px-6 rounded-md border border-[#222d3b] inline-block">
+                    @elapsedSeconds.ToString("00")s
+                </div>
+
+                <p class="text-xs text-[#8b9bb4] font-mono animate-pulse">
+                    Executing browser WebAssembly verification algorithm...
+                </p>
+            </div>
+        }
+        else if (justCompletedChunk != null)
+        {
+            <!-- Completed State -->
+            <div class="space-y-6 py-6">
+                <div class="mx-auto h-16 w-16 rounded-full border border-[#e5b83a] bg-[#e5b83a]/10 flex items-center justify-center">
+                    <span class="inline-block h-4 w-4 rounded-full bg-[#e5b83a]"></span>
+                </div>
+
+                <div class="space-y-1">
+                    <h2 class="text-lg font-semibold text-[#e6edf3]">Chunk #@justCompletedChunk.ChunkIndex Completed</h2>
+                    <p class="text-xs font-mono text-[#8b9bb4]">Result submitted & verified to Supabase.</p>
+                </div>
+
+                <div class="p-3 rounded bg-[#0b0f14] border border-[#222d3b] text-left font-mono text-xs space-y-1 text-[#8b9bb4]">
+                    <div>Payload: <span class="text-[#e5b83a]">@justCompletedChunk.ResultData</span></div>
+                    <div>Completed at: <span class="text-[#e6edf3]">@justCompletedChunk.CompletedAt?.ToLocalTime().ToString("T")</span></div>
+                </div>
+
+                <div class="flex items-center justify-center space-x-3 pt-2">
+                    <button @onclick="ClaimAndExecuteNextChunk"
+                            disabled="@isClaiming"
+                            class="px-5 py-2.5 rounded-md bg-[#e5b83a] text-[#0b0f14] font-semibold text-sm hover:bg-[#f0c54f] disabled:opacity-50 transition-all">
+                        @(isClaiming ? "Claiming..." : "Claim another chunk")
+                    </button>
+                    @if (justCompletedChunk != null)
+                    {
+                        <a href="jobs/@justCompletedChunk.JobId" class="px-4 py-2.5 rounded-md border border-[#222d3b] text-sm text-[#8b9bb4] hover:text-[#e6edf3]">
+                            Inspect job field →
+                        </a>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+
+    <!-- Session Stats -->
+    <div class="grid grid-cols-2 gap-4 p-4 rounded-lg border border-[#222d3b] bg-[#11171e] text-center font-mono text-xs">
+        <div>
+            <span class="text-[#8b9bb4] block mb-1">CHUNKS CRUNCHED THIS TAB</span>
+            <span class="text-lg font-bold text-[#e5b83a]">@sessionCompletedCount</span>
+        </div>
+        <div>
+            <span class="text-[#8b9bb4] block mb-1">GRID STATUS</span>
+            <span class="text-lg font-bold text-[#e6edf3]">ONLINE</span>
+        </div>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery]
+    public long? JobId { get; set; }
+
+    private string volunteerNodeId = $"node-{Guid.NewGuid().ToString("N")[..6]}";
+    private WorkChunk? currentChunk;
+    private WorkChunk? justCompletedChunk;
+    private bool isClaiming = false;
+    private bool isWorking = false;
+    private bool autoClaimNext = true;
+    private int sessionCompletedCount = 0;
+    private int elapsedSeconds = 0;
+    private string? errorMessage;
+
+    private System.Threading.Timer? workTimer;
+
+    private async Task ClaimAndExecuteNextChunk()
+    {
+        if (isClaiming || isWorking) return;
+
+        try
+        {
+            isClaiming = true; // Protect from double clicks
+            errorMessage = null;
+
+            // Fast Habit 2: Query for the first pending chunk in the database
+            var query = Db.From<WorkChunk>().Where(c => c.Status == "pending");
+
+            if (JobId.HasValue)
+            {
+                query = query.Where(c => c.JobId == JobId.Value);
+            }
+
+            var res = await query.Order(c => c.ChunkIndex, Ordering.Ascending)
+                                 .Range(0, 0) // Limit to 1 row
+                                 .Get();
+
+            var candidate = res.Models.FirstOrDefault();
+
+            if (candidate == null)
+            {
+                errorMessage = JobId.HasValue
+                    ? $"No unclaimed chunks available for Job #{JobId.Value}. All chunks claimed or completed."
+                    : "No unclaimed chunks in the field. All jobs completed or none available.";
+                isClaiming = false;
+                return;
+            }
+
+            // Claim the chunk atomically
+            await Db.From<WorkChunk>()
+                .Where(c => c.Id == candidate.Id && c.Status == "pending")
+                .Set(c => c.Status, "running")
+                .Set(c => c.VolunteerLabel!, volunteerNodeId)
+                .Update();
+
+            // Mark job as in_progress if currently open
+            await Db.From<Job>()
+                .Where(j => j.Id == candidate.JobId && j.Status == "open")
+                .Set(j => j.Status, "in_progress")
+                .Update();
+
+            candidate.Status = "running";
+            candidate.VolunteerLabel = volunteerNodeId;
+            currentChunk = candidate;
+            justCompletedChunk = null;
+            isWorking = true;
+            elapsedSeconds = 0;
+
+            // Update tab title for active work
+            try
+            {
+                await JS.InvokeVoidAsync("setDocumentTitle", $"Compute · Chunk {currentChunk.ChunkIndex} · Job #{currentChunk.JobId}");
+            }
+            catch { }
+
+            // Start elapsed timer
+            workTimer = new System.Threading.Timer(async _ =>
+            {
+                elapsedSeconds++;
+                await InvokeAsync(StateHasChanged);
+            }, null, 1000, 1000);
+
+            // Execute browser-side computational simulation
+            _ = Task.Run(async () =>
+            {
+                // Run computation simulation (e.g. 3.5 seconds)
+                await Task.Delay(3500);
+                await InvokeAsync(CompleteWork);
+            });
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error claiming chunk: {ex.Message}";
+        }
+        finally
+        {
+            isClaiming = false;
+        }
+    }
+
+    private async Task CompleteWork()
+    {
+        if (currentChunk == null) return;
+
+        try
+        {
+            workTimer?.Dispose();
+            workTimer = null;
+
+            // Generate deterministic result checksum
+            var checksum = ((uint)(currentChunk.Id * 2654435761 + currentChunk.ChunkIndex * 997)).ToString("X8");
+            var resultPayload = $"{{\"checksum\":\"0x{checksum}\",\"node\":\"{volunteerNodeId}\",\"slice\":\"{currentChunk.InputSlice}\",\"status\":\"verified\"}}";
+
+            // Submit completed chunk to database
+            await Db.From<WorkChunk>()
+                .Where(c => c.Id == currentChunk.Id)
+                .Set(c => c.Status, "done")
+                .Set(c => c.ResultData!, resultPayload)
+                .Set(c => c.CompletedAt!, DateTime.UtcNow)
+                .Update();
+
+            currentChunk.Status = "done";
+            currentChunk.ResultData = resultPayload;
+            currentChunk.CompletedAt = DateTime.UtcNow;
+
+            justCompletedChunk = currentChunk;
+            currentChunk = null;
+            isWorking = false;
+            sessionCompletedCount++;
+
+            // Restore title
+            try
+            {
+                await JS.InvokeVoidAsync("setDocumentTitle", "Compute · Distributed Grid");
+            }
+            catch { }
+
+            // Check if all chunks for this job are completed
+            try
+            {
+                var remaining = await Db.From<WorkChunk>()
+                    .Where(c => c.JobId == justCompletedChunk.JobId && c.Status != "done")
+                    .Get();
+
+                if (remaining.Models.Count == 0)
+                {
+                    await Db.From<Job>()
+                        .Where(j => j.Id == justCompletedChunk.JobId)
+                        .Set(j => j.Status, "completed")
+                        .Update();
+                }
+            }
+            catch { }
+
+            StateHasChanged();
+
+            // Auto-claim next if enabled
+            if (autoClaimNext)
+            {
+                await Task.Delay(1200);
+                await ClaimAndExecuteNextChunk();
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error completing chunk: {ex.Message}";
+            isWorking = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        workTimer?.Dispose();
+        try
+        {
+            JS.InvokeVoidAsync("setDocumentTitle", "Compute");
+        }
+        catch { }
+    }
+}

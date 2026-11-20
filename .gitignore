@@ -1,0 +1,28 @@
+## Build results
+[Dd]ebug/
+[Dd]ebugPublic/
+[Rr]elease/
+[Rr]eleasePublic/
+x64/
+x86/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+bld/
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+
+## Visual Studio / VS Code
+.vscode/
+.vs/
+*.user
+*.userosscache
+*.sln.docstates
+
+## Tailwind CLI binary (112 MB, exceeds GitHub 100 MB limit)
+Tools/tailwindcss.exe
+
+## Secrets & Local config
+*.local.json
+appsettings.Development.json

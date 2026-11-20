@@ -1,0 +1,48 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-base: #0b0f14;
+    --bg-panel: #11171e;
+    --bg-subpanel: #17202a;
+    --border-subtle: #222d3b;
+    --border-muted: #2d3b4e;
+    --text-primary: #e6edf3;
+    --text-secondary: #8b9bb4;
+    --firefly-amber: #e5b83a;
+    --firefly-amber-dim: #5c4711;
+  }
+
+  body {
+    background-color: var(--bg-base);
+    color: var(--text-primary);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  code, pre, .font-mono {
+    font-family: ui-monospace, SFMono-Regular, "Geist Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+}
+
+@keyframes firefly-pulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.02);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .firefly-running {
+    animation: firefly-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .firefly-running {
+    opacity: 0.9;
+  }
+}
