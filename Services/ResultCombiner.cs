@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Compute.Models;
 
 namespace Compute.Services;
@@ -40,7 +41,8 @@ public static class ResultCombiner
         return job.JobType switch
         {
             "count_primes" => CombineCountPrimes(doneChunks, isPartial, distinctVolunteers, elapsed),
-            _ => new CombinedResult(false, isPartial, "Waiting for combiner support in Part 3.", null, distinctVolunteers, elapsed)
+            "collatz_longest" => CombineCollatzLongest(doneChunks, isPartial, distinctVolunteers, elapsed),
+            _ => new CombinedResult(false, isPartial, "Unsupported job type.", null, distinctVolunteers, elapsed)
         };
     }
 
@@ -71,5 +73,48 @@ public static class ResultCombiner
             totalPrimes.ToString(CultureInfo.InvariantCulture),
             distinctVolunteers,
             elapsed);
+    }
+
+    private static CombinedResult CombineCollatzLongest(
+        IReadOnlyList<WorkChunk> doneChunks,
+        bool isPartial,
+        int distinctVolunteers,
+        TimeSpan? elapsed)
+    {
+        if (doneChunks.Count == 0)
+        {
+            return new CombinedResult(false, isPartial, "Waiting for completed chunks...", null, distinctVolunteers, elapsed);
+        }
+
+        long bestN = 0;
+        long bestSteps = -1;
+
+        foreach (var chunk in doneChunks)
+        {
+            if (string.IsNullOrWhiteSpace(chunk.ResultData)) continue;
+            try
+            {
+                using var doc = JsonDocument.Parse(chunk.ResultData);
+                var root = doc.RootElement;
+                if (!root.TryGetProperty("n", out var nEl) || !root.TryGetProperty("steps", out var stepsEl)) continue;
+                long n = nEl.GetInt64();
+                long steps = stepsEl.GetInt64();
+                if (steps > bestSteps || (steps == bestSteps && n < bestN))
+                {
+                    bestSteps = steps;
+                    bestN = n;
+                }
+            }
+            catch { /* skip malformed */ }
+        }
+
+        if (bestSteps < 0)
+        {
+            return new CombinedResult(false, isPartial, "No valid results yet.", null, distinctVolunteers, elapsed);
+        }
+
+        var summary = $"n = {bestN:N0}  ({bestSteps:N0} steps)";
+        var raw = JsonSerializer.Serialize(new { n = bestN, steps = bestSteps });
+        return new CombinedResult(true, isPartial, summary, raw, distinctVolunteers, elapsed);
     }
 }

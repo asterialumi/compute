@@ -8,6 +8,10 @@ public sealed class ChunkClaimService
     private static readonly TimeSpan StaleClaimAge = TimeSpan.FromMinutes(2);
     private const int MaxClaimAttempts = 5;
 
+    /// <summary>Job types the built-in Web Worker supports. Add here when adding a new type.</summary>
+    public static readonly IReadOnlySet<string> SupportedJobTypes =
+        new HashSet<string>(StringComparer.Ordinal) { "count_primes", "collatz_longest", "hash_search" };
+
     private readonly Supabase.Client _db;
 
     public ChunkClaimService(Supabase.Client db)
@@ -16,7 +20,8 @@ public sealed class ChunkClaimService
     }
 
     /// <summary>
-    /// Loads either the requested non-deleted job or the oldest non-deleted open/in_progress job.
+    /// Loads either the requested non-deleted job or the oldest non-deleted open/in_progress job
+    /// whose type the built-in worker supports.
     /// </summary>
     public async Task<Job?> GetTargetJobAsync(long? requestedJobId)
     {
@@ -26,15 +31,21 @@ public sealed class ChunkClaimService
                 .Where(j => j.Id == requestedJobId.Value && j.DeletedAt == null)
                 .Range(0, 0)
                 .Get();
-            return res.Models.FirstOrDefault();
+            var job = res.Models.FirstOrDefault();
+            // Silently return null for unsupported job types so the volunteer doesn't hang.
+            if (job != null && !SupportedJobTypes.Contains(job.JobType ?? ""))
+                return null;
+            return job;
         }
 
+        // Fetch a small batch of open jobs and pick the first supported one.
         var openRes = await _db.From<Job>()
             .Where(j => j.DeletedAt == null && (j.Status == "open" || j.Status == "in_progress"))
             .Order(j => j.CreatedAt, Ordering.Ascending)
-            .Range(0, 0)
+            .Range(0, 9)
             .Get();
-        return openRes.Models.FirstOrDefault();
+
+        return openRes.Models.FirstOrDefault(j => SupportedJobTypes.Contains(j.JobType ?? ""));
     }
 
     /// <summary>

@@ -66,10 +66,37 @@ function countPrimesSegmented(start, end) {
     return String(count);
 }
 
+function collatzSteps(n) {
+    let steps = 0;
+    while (n !== 1) {
+        n = (n % 2 === 0) ? (n / 2) : (3 * n + 1);
+        steps++;
+    }
+    return steps;
+}
+
+function collatzLongest(start, end) {
+    if (start < 1) start = 1;
+    let bestN = start;
+    let bestSteps = collatzSteps(start);
+    for (let n = start + 1; n <= end; n++) {
+        const s = collatzSteps(n);
+        if (s > bestSteps || (s === bestSteps && n < bestN)) {
+            bestSteps = s;
+            bestN = n;
+        }
+    }
+    return JSON.stringify({ n: bestN, steps: bestSteps });
+}
+
 const handlers = {
     count_primes: (inputSlice) => {
         const { start, end } = parseSlice(inputSlice);
         return countPrimesSegmented(start, end);
+    },
+    collatz_longest: (inputSlice) => {
+        const { start, end } = parseSlice(inputSlice);
+        return collatzLongest(start, end);
     }
 };
 
