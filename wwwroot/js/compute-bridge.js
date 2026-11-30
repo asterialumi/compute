@@ -1,0 +1,101 @@
+// JS interop bridge for Compute: persistent volunteer label + Web Worker lifecycle.
+
+(function () {
+    const LABEL_KEY = "compute_volunteer_label";
+    let activeWorker = null;
+    let activeReject = null;
+
+    function randomHex(len) {
+        const bytes = new Uint8Array(len);
+        crypto.getRandomValues(bytes);
+        return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("").slice(0, len);
+    }
+
+    window.computeBridge = {
+        getOrCreateVolunteerLabel: function () {
+            try {
+                let label = localStorage.getItem(LABEL_KEY);
+                if (!label || !/^vol-[0-9a-f]{4,}$/i.test(label)) {
+                    label = `vol-${randomHex(4)}`;
+                    localStorage.setItem(LABEL_KEY, label);
+                }
+                return label;
+            } catch {
+                return `vol-${randomHex(4)}`;
+            }
+        },
+
+        runChunk: function (jobType, inputSlice, jobParamsJson) {
+            this.terminateWorker();
+
+            return new Promise((resolve, reject) => {
+                let worker;
+                try {
+                    worker = new Worker("js/compute-worker.js");
+                } catch (err) {
+                    reject(new Error(`Failed to start Web Worker: ${err?.message || err}`));
+                    return;
+                }
+
+                activeWorker = worker;
+                activeReject = reject;
+
+                let parsedParams = null;
+                if (jobParamsJson) {
+                    try {
+                        parsedParams = JSON.parse(jobParamsJson);
+                    } catch {
+                        parsedParams = null;
+                    }
+                }
+
+                worker.onmessage = (event) => {
+                    const data = event.data;
+                    cleanup();
+                    if (data && data.ok) {
+                        resolve(data.result);
+                    } else {
+                        reject(new Error(data?.error || "Worker failed without an error message."));
+                    }
+                };
+
+                worker.onerror = (err) => {
+                    cleanup();
+                    reject(new Error(err?.message || "Web Worker encountered an unexpected error."));
+                };
+
+                worker.onmessageerror = () => {
+                    cleanup();
+                    reject(new Error("Web Worker message deserialization error."));
+                };
+
+                function cleanup() {
+                    if (activeWorker === worker) {
+                        activeWorker = null;
+                        activeReject = null;
+                    }
+                    worker.terminate();
+                }
+
+                worker.postMessage({
+                    jobType: jobType,
+                    inputSlice: inputSlice,
+                    jobParams: parsedParams
+                });
+            });
+        },
+
+        terminateWorker: function () {
+            if (activeWorker) {
+                const worker = activeWorker;
+                const reject = activeReject;
+                activeWorker = null;
+                activeReject = null;
+                worker.terminate();
+                if (reject) {
+                    reject(new Error("WORKER_TERMINATED"));
+                }
+            }
+        }
+    };
+})();
