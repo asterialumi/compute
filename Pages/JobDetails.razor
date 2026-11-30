@@ -258,10 +258,11 @@
 
             if (job != null)
             {
-                // Fast Habit 3: Single query for all chunks of this job (no N+1)
+                // Fast Habit 3: Single query for all chunks of this job (no N+1), capped at 500-chunk max
                 var chunkRes = await Db.From<WorkChunk>()
                     .Where(c => c.JobId == Id)
                     .Order(c => c.ChunkIndex, Ordering.Ascending)
+                    .Range(0, 499)
                     .Get();
 
                 chunks = chunkRes.Models;

@@ -438,25 +438,44 @@
             var insertRes = await Db.From<Job>().Insert(job);
             var createdJob = insertRes.Model ?? insertRes.Models.FirstOrDefault();
 
-            if (createdJob != null)
+            if (createdJob == null)
             {
-                // Generate chunks for volunteer tabs
-                int chunkCount = Math.Clamp(newJobChunkCount, RangeParser.MinChunks, RangeParser.MaxChunks);
-                var chunks = new List<WorkChunk>();
+                modalErrorMessage = "Failed to create job record.";
+                return;
+            }
 
-                for (int i = 0; i < chunkCount; i++)
+            try
+            {
+                var slices = RangeParser.SplitRange(start, end, newJobChunkCount);
+                var chunks = new List<WorkChunk>(slices.Count);
+
+                for (int i = 0; i < slices.Count; i++)
                 {
                     chunks.Add(new WorkChunk
                     {
                         JobId = createdJob.Id,
                         ChunkIndex = i,
-                        InputSlice = $"slice_{i + 1}_of_{chunkCount} [{job.InputRange}]",
+                        InputSlice = slices[i],
                         Status = "pending",
                         CreatedAt = DateTime.UtcNow
                     });
                 }
 
                 await Db.From<WorkChunk>().Insert(chunks);
+            }
+            catch (Exception chunkEx)
+            {
+                try
+                {
+                    await Db.From<Job>()
+                        .Where(j => j.Id == createdJob.Id)
+                        .Set(j => j.DeletedAt!, DateTime.UtcNow)
+                        .Update();
+                }
+                catch { }
+
+                modalErrorMessage = $"Failed to create work chunks (job was rolled back): {chunkEx.Message}";
+                return;
             }
 
             // Reset modal state
