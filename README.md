@@ -1,6 +1,6 @@
 # Compute · Distributed Browser Volunteer Compute
 
-**Compute** is a distributed volunteer compute web application where users post compute-heavy jobs (simulations, rendering, brute-force searches) that exceed a single machine's capacity, and anyone with a browser tab can volunteer/donate spare CPU cycles to process pieces of those jobs and return verified results.
+**Compute** is a distributed volunteer compute web application where users post compute-heavy jobs (simulations, brute-force searches, sequence analysis) that exceed a single machine's capacity, and anyone with a browser tab can volunteer/donate spare CPU cycles to process pieces of those jobs and return verified results.
 
 Built for the **Application Development** course milestone at Cebu Institute of Technology – University (CIT-U).
 
@@ -22,6 +22,45 @@ Built for the **Application Development** course milestone at Cebu Institute of 
 3. **Volunteers compute in Web Workers.** On the **Donate a Tab** page, clicking **Start donating** starts an auto-loop: the tab claims one `pending` chunk at a time using a conditional database update, runs the built-in algorithm inside `wwwroot/js/compute-worker.js` so the UI never freezes, submits the result, and claims the next chunk.
 4. **Race safety & stale recovery.** If two tabs try to claim the same chunk simultaneously, only one conditional update succeeds; the other retries. If a tab closes mid-chunk, any `running` chunk with `claimed_at` older than 2 minutes can be reclaimed by another volunteer.
 5. **Combining results.** The Job Details page loads all chunks in one query and combines completed results in C# (showing `PARTIAL` while running and `FINAL` once all chunks are `done`).
+
+---
+
+## Supported Job Types
+
+Ranges use the `start..end` format (inclusive on both ends). Both decimal integers and `0x` hex literals (case-insensitive, whitespace-tolerant) are accepted; ranges are normalized to decimal before chunking.
+
+### `count_primes`
+
+Counts prime numbers in `[start, end]` using a segmented Sieve of Eratosthenes inside the Web Worker.
+
+* **`input_range`**: `start..end` (e.g. `2..1000000`)
+* **`job_params`**: not used (leave empty)
+* **Per-chunk result**: plain integer string (count of primes in that slice)
+* **Combine**: sum all chunk counts
+
+### `collatz_longest`
+
+Finds the integer in `[start, end]` with the longest Collatz sequence (most steps to reach 1). Ties broken by lowest `n`.
+
+* **`input_range`**: `start..end` (e.g. `1..1000000`)
+* **`job_params`**: not used (leave empty)
+* **Per-chunk result**: `{"n": 837799, "steps": 524}`
+* **Combine**: max `steps` across chunks; on ties, lowest `n`
+
+### `hash_search`
+
+Searches a nonce range for the first value where `SHA-256("{seed}:{nonce}")` starts with a given hex prefix. Uses `crypto.subtle` in the Web Worker.
+
+> **Requires a secure context.** `crypto.subtle` is only available on `localhost` or `https://`. Hash search will **not** work when a volunteer opens the app via a local-network `http://192.168.x.x` URL — they must use `localhost` or a hosted HTTPS deployment.
+
+* **`input_range`**: nonce range to search (e.g. `0..1000000`)
+* **`job_params`**: `{"seed": "compute", "prefix": "0000"}`
+  * `seed` and `prefix` are loaded once per job, not re-parsed per nonce
+* **Per-chunk result**: `{"found": true, "nonce": 123, "hash": "0000..."}` or `{"found": false}`
+* **Combine**: lowest winning nonce among all `found=true` chunk results
+* **Verification**: the Job Details page re-hashes the winning nonce on the main thread using `crypto.subtle` and displays a **VERIFIED** / **MISMATCH** badge
+
+> **Output Format** and **Max File Size** fields are informational for all built-in types (they carry defaults `json` / `10 MB`). Built-in combiners always store results as JSON strings directly in `work_chunks.result_data`.
 
 ---
 
@@ -62,6 +101,8 @@ This project strictly adheres to the 3 fast database habits:
 
 ## Running Locally
 
+**Requires .NET 8 SDK.**
+
 ### 1. Database Setup (Supabase)
 1. Run [database/schema.sql](database/schema.sql) in the Supabase SQL Editor for a fresh database.
 2. If upgrading from the class milestone schema, run [database/migrations/002_job_type_params_and_claimed_at.sql](database/migrations/002_job_type_params_and_claimed_at.sql).
@@ -80,18 +121,51 @@ Then open `http://localhost:5000` or the port displayed in your terminal.
 
 ---
 
-## Prime Counting Tests (`count_primes`)
+## Testing
 
-* **Known-answer verification** (verified against `countPrimesSegmented` in `wwwroot/js/compute-worker.js`):
-  * `2..10000` → **1,229** primes
-  * `2..100000` → **9,592** primes
-  * `2..1000000` → **78,498** primes
-  * `2..10000000` → **664,579** primes
-* **Browser & Concurrency Checks** (run locally with `dotnet run`):
-  * Multi-tab concurrency: normal window + incognito window (distinct `vol-xxxx` labels) looping on the same job.
-  * Race test: start two tabs simultaneously on an 8-chunk job and confirm no duplicate completions.
-  * Abandon test: close a volunteer tab mid-chunk, wait >2 minutes, and confirm another tab reclaims and completes it.
-  * Speedup timing: compare single-tab vs 3–4 tabs on `2..10000000`.
+### `count_primes` — Known-Answer Verification
+
+Verified against `countPrimesSegmented` in `wwwroot/js/compute-worker.js`:
+
+| Range | Primes |
+|---|---|
+| `2..10000` | **1,229** |
+| `2..100000` | **9,592** |
+| `2..1000000` | **78,498** |
+| `2..10000000` | **664,579** |
+
+**Concurrency & speedup** (measured at 15 chunks, range `2..1000000`):
+* 1 volunteer tab: **23.6 s**
+* 3 volunteer tabs: **10.2 s**
+
+> **Chunk-size trade-off**: Very high chunk counts (e.g. 200+) become noticeably slower because each chunk requires a database round-trip to claim and submit; the per-chunk overhead begins to dominate over compute time. The default of 15 chunks balances parallelism against DB round-trips.
+
+**Stale chunk recovery**: A chunk hardcoded to `running` with an artificially old `claimed_at` was reclaimed correctly — only after all `pending` chunks were exhausted, confirming that stale reclaim waits until nothing is pending.
+
+**Claim randomization**: The volunteer loop picks randomly among the first few pending chunks (top-3 from the index), so concurrent tabs naturally spread across different slices.
+
+### `collatz_longest` — Known-Answer Verification
+
+Verified with Node.js:
+
+| Range | n | Steps |
+|---|---|---|
+| `1..100000` | **77,031** | **350** |
+| `1..1000000` | **837,799** | **524** |
+
+### `hash_search` — Verification
+
+Post a job with seed `compute`, prefix `0000`, and a nonce range containing the target. The Job Details page re-hashes the winning nonce on the main thread and shows a **VERIFIED** badge (green) or **MISMATCH** (red) next to the SHA-256 hex string. No separate tool is needed.
+
+---
+
+## Known Limitations
+
+* **Anonymous access and open RLS**: Row Level Security policies are set to open (allow all) for class testing. A production deployment would restrict reads/writes to authenticated users.
+* **No result verification except hash re-hash**: For `count_primes` and `collatz_longest`, chunk results are accepted as submitted — there is no cross-volunteer redundancy or cryptographic proof. Only `hash_search` performs a main-thread re-verification step.
+* **Time-based stale chunk release**: Stale chunks are reclaimed after a fixed 2-minute timeout. If a volunteer tab is merely slow (not closed), it may lose its claim and have its result rejected on submit (the conditional `WHERE volunteer_label = mine` guard prevents duplicate writes).
+* **Fixed built-in job types only**: Only `count_primes`, `collatz_longest`, and `hash_search` are supported. Arbitrary user-uploaded programs are out of scope (security risk).
+* **Scale limits of plain Supabase and polling**: The job detail page polls every 5 seconds; this does not scale to hundreds of simultaneous volunteers or millions of chunks. A real system would use websocket subscriptions or a job queue.
 
 ---
 
