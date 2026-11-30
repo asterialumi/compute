@@ -12,6 +12,12 @@ public class Job : BaseModel
     [Column("title")]
     public string Title { get; set; } = "";
 
+    [Column("job_type")]
+    public string JobType { get; set; } = "count_primes";
+
+    [Column("job_params")]
+    public string? JobParams { get; set; }
+
     [Column("input_range")]
     public string InputRange { get; set; } = "";
 

@@ -1,6 +1,8 @@
 create table public.jobs (
   id bigint generated always as identity primary key,
   title text not null,
+  job_type text not null default 'count_primes',
+  job_params text,
   input_range text not null,
   max_file_size_mb numeric(10, 2) not null default 10 check (max_file_size_mb > 0),
   output_format text not null default 'json',
@@ -17,6 +19,7 @@ create table public.work_chunks (
   status text not null default 'pending', -- 'pending', 'running', 'done'
   result_data text,
   volunteer_label text,
+  claimed_at timestamptz,
   completed_at timestamptz,
   created_at timestamptz not null default now()
 );

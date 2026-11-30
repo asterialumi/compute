@@ -27,6 +27,9 @@ public class WorkChunk : BaseModel
     [Column("volunteer_label")]
     public string? VolunteerLabel { get; set; }
 
+    [Column("claimed_at")]
+    public DateTime? ClaimedAt { get; set; }
+
     [Column("completed_at")]
     public DateTime? CompletedAt { get; set; }
 
