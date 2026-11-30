@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using Compute;
+using Compute.Services;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
@@ -15,5 +16,6 @@ var supabase = new Supabase.Client(url, key, new Supabase.SupabaseOptions
 });
 await supabase.InitializeAsync();
 builder.Services.AddSingleton(supabase);
+builder.Services.AddScoped<ChunkClaimService>();
 
 await builder.Build().RunAsync();

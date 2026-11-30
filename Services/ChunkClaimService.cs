@@ -1,0 +1,139 @@
+using Compute.Models;
+using static Supabase.Postgrest.Constants;
+
+namespace Compute.Services;
+
+public sealed class ChunkClaimService
+{
+    private static readonly TimeSpan StaleClaimAge = TimeSpan.FromMinutes(2);
+    private const int MaxClaimAttempts = 5;
+
+    private readonly Supabase.Client _db;
+
+    public ChunkClaimService(Supabase.Client db)
+    {
+        _db = db;
+    }
+
+    /// <summary>
+    /// Loads either the requested non-deleted job or the oldest non-deleted open/in_progress job.
+    /// </summary>
+    public async Task<Job?> GetTargetJobAsync(long? requestedJobId)
+    {
+        if (requestedJobId.HasValue)
+        {
+            var res = await _db.From<Job>()
+                .Where(j => j.Id == requestedJobId.Value && j.DeletedAt == null)
+                .Range(0, 0)
+                .Get();
+            return res.Models.FirstOrDefault();
+        }
+
+        var openRes = await _db.From<Job>()
+            .Where(j => j.DeletedAt == null && (j.Status == "open" || j.Status == "in_progress"))
+            .Order(j => j.CreatedAt, Ordering.Ascending)
+            .Range(0, 0)
+            .Get();
+        return openRes.Models.FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Atomically claims one pending chunk (or reclaims a stale running chunk) using conditional updates.
+    /// </summary>
+    public async Task<WorkChunk?> ClaimNextChunkAsync(long jobId, string volunteerLabel)
+    {
+        for (int attempt = 0; attempt < MaxClaimAttempts; attempt++)
+        {
+            var pendingRes = await _db.From<WorkChunk>()
+                .Where(c => c.JobId == jobId && c.Status == "pending")
+                .Order(c => c.ChunkIndex, Ordering.Ascending)
+                .Range(0, 2)
+                .Get();
+
+            if (pendingRes.Models.Count > 0)
+            {
+                var pick = pendingRes.Models[Random.Shared.Next(pendingRes.Models.Count)];
+                var claimRes = await _db.From<WorkChunk>()
+                    .Where(c => c.Id == pick.Id && c.Status == "pending")
+                    .Set(c => c.Status, "running")
+                    .Set(c => c.VolunteerLabel!, volunteerLabel)
+                    .Set(c => c.ClaimedAt!, DateTime.UtcNow)
+                    .Update();
+
+                var claimed = claimRes.Models.FirstOrDefault();
+                if (claimed != null)
+                {
+                    await _db.From<Job>()
+                        .Where(j => j.Id == jobId && j.Status == "open")
+                        .Set(j => j.Status, "in_progress")
+                        .Update();
+
+                    return claimed;
+                }
+
+                continue;
+            }
+
+            var staleCutoff = DateTime.UtcNow.Subtract(StaleClaimAge);
+            var staleRes = await _db.From<WorkChunk>()
+                .Where(c => c.JobId == jobId && c.Status == "running" && c.ClaimedAt != null && c.ClaimedAt < staleCutoff)
+                .Order(c => c.ClaimedAt!, Ordering.Ascending)
+                .Range(0, 0)
+                .Get();
+
+            var stale = staleRes.Models.FirstOrDefault();
+            if (stale == null)
+            {
+                return null;
+            }
+
+            var reclaimRes = await _db.From<WorkChunk>()
+                .Where(c => c.Id == stale.Id && c.Status == "running" && c.ClaimedAt == stale.ClaimedAt)
+                .Set(c => c.Status, "running")
+                .Set(c => c.VolunteerLabel!, volunteerLabel)
+                .Set(c => c.ClaimedAt!, DateTime.UtcNow)
+                .Update();
+
+            var reclaimed = reclaimRes.Models.FirstOrDefault();
+            if (reclaimed != null)
+            {
+                return reclaimed;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Conditionally submits a chunk result and marks the job completed if no non-done chunks remain.
+    /// Returns false if the chunk was already reclaimed by another volunteer.
+    /// </summary>
+    public async Task<bool> SubmitResultAsync(WorkChunk chunk, string volunteerLabel, string resultData)
+    {
+        var submitRes = await _db.From<WorkChunk>()
+            .Where(c => c.Id == chunk.Id && c.Status == "running" && c.VolunteerLabel == volunteerLabel)
+            .Set(c => c.Status, "done")
+            .Set(c => c.ResultData!, resultData)
+            .Set(c => c.CompletedAt!, DateTime.UtcNow)
+            .Update();
+
+        if (submitRes.Models.Count == 0)
+        {
+            return false;
+        }
+
+        var remaining = await _db.From<WorkChunk>()
+            .Where(c => c.JobId == chunk.JobId && c.Status != "done")
+            .Count(CountType.Exact);
+
+        if (remaining == 0)
+        {
+            await _db.From<Job>()
+                .Where(j => j.Id == chunk.JobId && j.Status != "completed")
+                .Set(j => j.Status, "completed")
+                .Update();
+        }
+
+        return true;
+    }
+}
