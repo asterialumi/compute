@@ -1,4 +1,5 @@
 @page "/jobs/{Id:long}"
+@using Compute.Services
 @inject Supabase.Client Db
 @inject NavigationManager Nav
 @implements IDisposable
@@ -84,6 +85,34 @@
             <div>
                 <span class="text-[#8b9bb4] block mb-1">CREATED AT</span>
                 <span class="text-[#e6edf3]">@job.CreatedAt.ToLocalTime().ToString("g")</span>
+            </div>
+        </div>
+
+        <!-- Combined Result Panel -->
+        var combined = ResultCombiner.Combine(job, chunks);
+        <div class="rounded-lg border border-[#222d3b] bg-[#11171e] p-6 space-y-4">
+            <div class="flex items-center justify-between border-b border-[#222d3b] pb-3">
+                <h2 class="text-base font-semibold text-[#e6edf3]">Result</h2>
+                <span class="px-2.5 py-0.5 rounded text-xs font-mono uppercase tracking-wider border @(combined.IsPartial ? "border-[#222d3b] bg-[#0b0f14] text-[#8b9bb4]" : "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a]")">
+                    @(combined.IsPartial ? "PARTIAL" : "FINAL")
+                </span>
+            </div>
+            <div class="font-mono text-2xl font-bold text-[#e5b83a]">
+                @combined.SummaryText
+            </div>
+            <div class="grid grid-cols-3 gap-4 pt-2 border-t border-[#222d3b] font-mono text-xs">
+                <div>
+                    <span class="text-[#8b9bb4] block mb-1">DISTINCT VOLUNTEERS</span>
+                    <span class="text-[#e6edf3]">@combined.DistinctVolunteers</span>
+                </div>
+                <div>
+                    <span class="text-[#8b9bb4] block mb-1">TOTAL ELAPSED</span>
+                    <span class="text-[#e6edf3]">@FormatElapsed(combined.TotalElapsed)</span>
+                </div>
+                <div>
+                    <span class="text-[#8b9bb4] block mb-1">CHUNKS DONE</span>
+                    <span class="text-[#e6edf3]">@completedCount / @chunks.Count (@completionPercentage%)</span>
+                </div>
             </div>
         </div>
 
@@ -339,6 +368,17 @@
         "running" => "border-[#e5b83a]/50 text-[#e5b83a]",
         _ => "border-[#222d3b] text-[#8b9bb4]"
     };
+
+    private static string FormatElapsed(TimeSpan? elapsed)
+    {
+        if (!elapsed.HasValue) return "—";
+        var ts = elapsed.Value;
+        if (ts.TotalMinutes >= 1)
+        {
+            return $"{(int)ts.TotalMinutes}m {ts.Seconds:00}s";
+        }
+        return $"{ts.TotalSeconds:0.0}s";
+    }
 
     public void Dispose()
     {
