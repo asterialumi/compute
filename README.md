@@ -8,10 +8,20 @@ Built for the **Application Development** course milestone at Cebu Institute of 
 
 ## Architecture & Tech Stack
 
-* **Front End**: Blazor WebAssembly (.NET 8) running C# directly in the browser.
+* **Front End**: Blazor WebAssembly (.NET 8) running C# directly in the browser, paired with a same-origin JavaScript Web Worker for heavy computation.
 * **Styling**: Tailwind CSS v4 standalone CLI with dark-mode surfaces (`#0b0f14`, `#11171e`) and firefly amber accent (`#e5b83a`).
 * **Backend & Database**: Supabase (PostgreSQL in Southeast Asia / Singapore region) with automatic Postgrest Data API and Row Level Security (RLS).
 * **Client Library**: Official `Supabase` C# SDK registered as a singleton with `AutoConnectRealtime = false`.
+
+---
+
+## How It Works
+
+1. **Supabase is a shared bulletin board.** It stores jobs, work chunks, and results, and never performs the math itself.
+2. **Posting a job splits the range.** When a poster submits a job, the range (`start..end`) is divided into contiguous decimal slices (`work_chunks.input_slice`) and inserted in a single batch.
+3. **Volunteers compute in Web Workers.** On the **Donate a Tab** page, clicking **Start donating** starts an auto-loop: the tab claims one `pending` chunk at a time using a conditional database update, runs the built-in algorithm inside `wwwroot/js/compute-worker.js` so the UI never freezes, submits the result, and claims the next chunk.
+4. **Race safety & stale recovery.** If two tabs try to claim the same chunk simultaneously, only one conditional update succeeds; the other retries. If a tab closes mid-chunk, any `running` chunk with `claimed_at` older than 2 minutes can be reclaimed by another volunteer.
+5. **Combining results.** The Job Details page loads all chunks in one query and combines completed results in C# (showing `PARTIAL` while running and `FINAL` once all chunks are `done`).
 
 ---
 
@@ -52,16 +62,36 @@ This project strictly adheres to the 3 fast database habits:
 
 ## Running Locally
 
-### 1. Build Styles with Tailwind CLI
+### 1. Database Setup (Supabase)
+1. Run [database/schema.sql](database/schema.sql) in the Supabase SQL Editor for a fresh database.
+2. If upgrading from the class milestone schema, run [database/migrations/002_job_type_params_and_claimed_at.sql](database/migrations/002_job_type_params_and_claimed_at.sql).
+3. Put your Supabase project URL and publishable key (`sb_publishable_...`) in `wwwroot/appsettings.json`.
+
+### 2. Build Styles with Tailwind CLI
 ```powershell
 .\Tools\tailwindcss.exe -i Styles/app.css -o wwwroot/css/app.css --minify
 ```
 
-### 2. Run the Application
+### 3. Run the Application
 ```powershell
 dotnet run
 ```
 Then open `http://localhost:5000` or the port displayed in your terminal.
+
+---
+
+## Prime Counting Tests (`count_primes`)
+
+* **Known-answer verification** (verified against `countPrimesSegmented` in `wwwroot/js/compute-worker.js`):
+  * `2..10000` → **1,229** primes
+  * `2..100000` → **9,592** primes
+  * `2..1000000` → **78,498** primes
+  * `2..10000000` → **664,579** primes
+* **Browser & Concurrency Checks** (run locally with `dotnet run`):
+  * Multi-tab concurrency: normal window + incognito window (distinct `vol-xxxx` labels) looping on the same job.
+  * Race test: start two tabs simultaneously on an 8-chunk job and confirm no duplicate completions.
+  * Abandon test: close a volunteer tab mid-chunk, wait >2 minutes, and confirm another tab reclaims and completes it.
+  * Speedup timing: compare single-tab vs 3–4 tabs on `2..10000000`.
 
 ---
 
