@@ -64,7 +64,11 @@
     else
     {
         <!-- Job Metadata Panel -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 rounded-lg border border-[#222d3b] bg-[#11171e] text-xs font-mono">
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-4 p-4 rounded-lg border border-[#222d3b] bg-[#11171e] text-xs font-mono">
+            <div>
+                <span class="text-[#8b9bb4] block mb-1">JOB TYPE</span>
+                <span class="text-[#e5b83a]">@job.JobType</span>
+            </div>
             <div>
                 <span class="text-[#8b9bb4] block mb-1">INPUT RANGE</span>
                 <span class="text-[#e6edf3]">@job.InputRange</span>

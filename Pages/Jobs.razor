@@ -1,5 +1,7 @@
 @page "/"
 @page "/jobs"
+@using System.Text.Json
+@using Compute.Services
 @inject Supabase.Client Db
 @inject NavigationManager Nav
 
@@ -67,6 +69,7 @@
                                     <span class="font-mono text-xs text-[#8b9bb4]">#@job.Id</span>
                                 </div>
                                 <div class="flex flex-wrap items-center gap-3 text-xs text-[#8b9bb4]">
+                                    <span class="font-mono bg-[#0b0f14] px-2 py-0.5 rounded border border-[#222d3b] text-[#e5b83a]">@job.JobType</span>
                                     <span class="font-mono bg-[#0b0f14] px-2 py-0.5 rounded border border-[#222d3b]">Range: @job.InputRange</span>
                                     <span class="font-mono bg-[#0b0f14] px-2 py-0.5 rounded border border-[#222d3b]">Format: @job.OutputFormat</span>
                                     <span class="font-mono bg-[#0b0f14] px-2 py-0.5 rounded border border-[#222d3b]">Max: @job.MaxFileSizeMb MB</span>
@@ -158,16 +161,51 @@
                 </div>
 
                 <div class="space-y-4 mt-4">
+                    @if (!string.IsNullOrEmpty(modalErrorMessage))
+                    {
+                        <div class="p-3 rounded-md border border-red-500/30 bg-red-950/30 text-red-300 text-xs">
+                            @modalErrorMessage
+                        </div>
+                    }
+
+                    <div>
+                        <label class="block text-xs font-medium text-[#8b9bb4] mb-1">Job Type</label>
+                        <select value="@newJobType" @onchange="OnJobTypeChanged"
+                                class="w-full font-mono rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] focus:border-[#e5b83a] focus:outline-none">
+                            <option value="count_primes">count_primes — Count Primes (Segmented Sieve)</option>
+                            <option value="collatz_longest">collatz_longest — Collatz Longest Chain</option>
+                            <option value="hash_search">hash_search — SHA-256 Prefix Search</option>
+                        </select>
+                    </div>
+
                     <div>
                         <label class="block text-xs font-medium text-[#8b9bb4] mb-1">Job Title</label>
-                        <input @bind="newJobTitle" placeholder="e.g. SHA-256 Collision Range Search"
+                        <input @bind="newJobTitle" placeholder="e.g. SHA-256 prefix search (0000)"
                                class="w-full rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] placeholder-[#8b9bb4]/40 focus:border-[#e5b83a] focus:outline-none" />
                     </div>
 
+                    @if (newJobType == "hash_search")
+                    {
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-medium text-[#8b9bb4] mb-1">Seed</label>
+                                <input @bind="newHashSeed" placeholder="compute"
+                                       class="w-full font-mono rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] placeholder-[#8b9bb4]/40 focus:border-[#e5b83a] focus:outline-none" />
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-[#8b9bb4] mb-1">Hex Prefix</label>
+                                <input @bind="newHashPrefix" placeholder="0000"
+                                       class="w-full font-mono rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] placeholder-[#8b9bb4]/40 focus:border-[#e5b83a] focus:outline-none" />
+                            </div>
+                        </div>
+                    }
+
                     <div class="grid grid-cols-2 gap-3">
                         <div>
-                            <label class="block text-xs font-medium text-[#8b9bb4] mb-1">Input Range</label>
-                            <input @bind="newJobRange" placeholder="e.g. 0x000000..0xFFFFFF"
+                            <label class="block text-xs font-medium text-[#8b9bb4] mb-1">
+                                @(newJobType == "hash_search" ? "Nonce Range" : "Input Range")
+                            </label>
+                            <input @bind="newJobRange" @bind:event="oninput" placeholder="e.g. 2..1000000 or 0x0..0xFFFFF"
                                    class="w-full font-mono rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] placeholder-[#8b9bb4]/40 focus:border-[#e5b83a] focus:outline-none" />
                         </div>
                         <div>
@@ -189,15 +227,19 @@
                                    class="w-full font-mono rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] focus:border-[#e5b83a] focus:outline-none" />
                         </div>
                         <div>
-                            <label class="block text-xs font-medium text-[#8b9bb4] mb-1">Chunks Count</label>
-                            <input @bind="newJobChunkCount" type="number" min="2" max="64"
+                            <label class="block text-xs font-medium text-[#8b9bb4] mb-1">Chunks Count (1–500)</label>
+                            <input @bind="newJobChunkCount" @bind:event="oninput" type="number" min="1" max="500"
                                    class="w-full font-mono rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] focus:border-[#e5b83a] focus:outline-none" />
                         </div>
                     </div>
 
-                    <p class="text-xs text-[#8b9bb4] font-mono bg-[#0b0f14] p-2.5 rounded border border-[#222d3b]">
-                        Will slice the workload into @newJobChunkCount parallel units for browser tab execution.
-                    </p>
+                    <div class="text-xs text-[#8b9bb4] font-mono bg-[#0b0f14] p-2.5 rounded border border-[#222d3b] space-y-1">
+                        <p>Chunks are claimed by volunteers one at a time. @GetChunkEstimateText()</p>
+                        @if (newJobChunkCount > 200)
+                        {
+                            <p class="text-[#e5b83a]">Hint: More than 200 chunks increases database round trips.</p>
+                        }
+                    </div>
                 </div>
 
                 <div class="flex items-center justify-end space-x-3 mt-6 pt-4 border-t border-[#222d3b]">
@@ -226,11 +268,15 @@
     private string? errorMessage;
 
     private bool showCreateModal = false;
+    private string? modalErrorMessage;
+    private string newJobType = "count_primes";
     private string newJobTitle = "";
-    private string newJobRange = "0x000000..0x0FFFFF";
-    private string newJobOutputFormat = "json";
+    private string newJobRange = "2..1000000";
+    private string newHashSeed = "compute";
+    private string newHashPrefix = "0000";
+    private string newJobOutputFormat = "plaintext";
     private decimal newJobMaxFileSize = 10;
-    private int newJobChunkCount = 12;
+    private int newJobChunkCount = 15;
 
     protected override async Task OnInitializedAsync()
     {
@@ -282,12 +328,94 @@
         }
     }
 
+    private void OnJobTypeChanged(ChangeEventArgs e)
+    {
+        newJobType = e.Value?.ToString() ?? "count_primes";
+        modalErrorMessage = null;
+
+        switch (newJobType)
+        {
+            case "count_primes":
+                newJobOutputFormat = "plaintext";
+                newJobRange = "2..1000000";
+                break;
+            case "collatz_longest":
+                newJobOutputFormat = "json";
+                newJobRange = "1..100000";
+                break;
+            case "hash_search":
+                newJobOutputFormat = "json";
+                newJobRange = "0x000000..0x0FFFFF";
+                break;
+        }
+    }
+
+    private string GetChunkEstimateText()
+    {
+        if (!RangeParser.TryParseRange(newJobRange, out var start, out var end, out _))
+        {
+            return "Enter a valid start..end range to preview chunk size.";
+        }
+
+        var total = end - start + 1;
+        var clamped = Math.Clamp(newJobChunkCount, RangeParser.MinChunks, RangeParser.MaxChunks);
+        if (clamped > total)
+        {
+            return $"Range has {total:N0} values; will create {total:N0} chunks (1 value each).";
+        }
+
+        var approx = Math.Max(1, total / clamped);
+        return $"About {approx:N0} values per chunk.";
+    }
+
+    private static bool IsHexString(string value)
+    {
+        foreach (var ch in value)
+        {
+            if (!Uri.IsHexDigit(ch)) return false;
+        }
+        return value.Length > 0;
+    }
+
     private async Task CreateJob()
     {
+        modalErrorMessage = null;
+
         if (string.IsNullOrWhiteSpace(newJobTitle))
         {
-            errorMessage = "Job title is required.";
+            modalErrorMessage = "Job title is required.";
             return;
+        }
+
+        if (!RangeParser.TryParseRange(newJobRange, out var start, out var end, out var rangeErr) ||
+            !RangeParser.ValidateForJobType(newJobType, start, end, out rangeErr))
+        {
+            modalErrorMessage = rangeErr;
+            return;
+        }
+
+        if (newJobChunkCount < RangeParser.MinChunks || newJobChunkCount > RangeParser.MaxChunks)
+        {
+            modalErrorMessage = $"Chunks Count must be between {RangeParser.MinChunks} and {RangeParser.MaxChunks}.";
+            return;
+        }
+
+        string? jobParams = null;
+        if (newJobType == "hash_search")
+        {
+            var seed = newHashSeed.Trim();
+            var prefix = newHashPrefix.Trim().ToLowerInvariant();
+            if (string.IsNullOrEmpty(seed))
+            {
+                modalErrorMessage = "Seed is required for SHA-256 prefix search.";
+                return;
+            }
+            if (!IsHexString(prefix) || prefix.Length > 16)
+            {
+                modalErrorMessage = "Hex prefix must be 1 to 16 hexadecimal characters (0-9, a-f).";
+                return;
+            }
+            jobParams = JsonSerializer.Serialize(new { seed, prefix });
         }
 
         try
@@ -298,7 +426,9 @@
             var job = new Job
             {
                 Title = newJobTitle.Trim(),
-                InputRange = string.IsNullOrWhiteSpace(newJobRange) ? "1..1000" : newJobRange.Trim(),
+                JobType = newJobType,
+                JobParams = jobParams,
+                InputRange = newJobRange.Trim(),
                 OutputFormat = newJobOutputFormat,
                 MaxFileSizeMb = newJobMaxFileSize > 0 ? newJobMaxFileSize : 10,
                 Status = "open",
@@ -311,7 +441,7 @@
             if (createdJob != null)
             {
                 // Generate chunks for volunteer tabs
-                int chunkCount = Math.Clamp(newJobChunkCount, 2, 64);
+                int chunkCount = Math.Clamp(newJobChunkCount, RangeParser.MinChunks, RangeParser.MaxChunks);
                 var chunks = new List<WorkChunk>();
 
                 for (int i = 0; i < chunkCount; i++)
@@ -331,14 +461,18 @@
 
             // Reset modal state
             newJobTitle = "";
-            newJobRange = "0x000000..0x0FFFFF";
+            newJobType = "count_primes";
+            newJobRange = "2..1000000";
+            newJobOutputFormat = "plaintext";
+            newJobChunkCount = 15;
+            modalErrorMessage = null;
             showCreateModal = false;
 
             await LoadJobs();
         }
         catch (Exception ex)
         {
-            errorMessage = $"Failed to create job: {ex.Message}";
+            modalErrorMessage = $"Failed to create job: {ex.Message}";
         }
         finally
         {
