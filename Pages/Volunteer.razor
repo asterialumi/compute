@@ -1,6 +1,6 @@
 @page "/volunteer"
-@inject Supabase.Client Db
-@inject NavigationManager Nav
+@using Compute.Services
+@inject ChunkClaimService ClaimService
 @inject IJSRuntime JS
 @implements IDisposable
 
@@ -9,11 +9,11 @@
     <div class="text-center space-y-2 pb-6 border-b border-[#222d3b]">
         <div class="inline-flex items-center space-x-2 bg-[#11171e] px-3 py-1 rounded-full border border-[#222d3b] text-xs font-mono text-[#8b9bb4] mb-2">
             <span class="inline-block h-2 w-2 rounded-full @(isWorking ? "bg-[#e5b83a] animate-pulse" : "bg-[#2d3b4e]")"></span>
-            <span>NODE ID: <span class="text-[#e5b83a]">@volunteerNodeId</span></span>
+            <span>VOLUNTEER ID: <span class="text-[#e5b83a]">@volunteerLabel</span></span>
         </div>
         <h1 class="text-2xl font-semibold tracking-tight text-[#e6edf3]">Donate a Tab</h1>
         <p class="text-sm text-[#8b9bb4]">
-            Keep this tab open to contribute your spare browser cycles to active compute jobs.
+            Keep this tab open to compute chunks inside a Web Worker and return results.
         </p>
     </div>
 
@@ -25,104 +25,104 @@
         </div>
     }
 
+    @if (!string.IsNullOrEmpty(statusMessage))
+    {
+        <div class="p-4 rounded-md border border-[#222d3b] bg-[#11171e] text-[#8b9bb4] font-mono text-xs flex items-center justify-between">
+            <span>@statusMessage</span>
+            <button @onclick="() => statusMessage = null" class="text-[#8b9bb4] hover:text-[#e6edf3]">✕</button>
+        </div>
+    }
+
     <!-- Target Job Filter Info -->
     @if (JobId.HasValue)
     {
         <div class="flex items-center justify-between p-3 rounded-md border border-[#222d3b] bg-[#11171e] text-xs font-mono">
             <span class="text-[#8b9bb4]">LOCKED TO JOB: <span class="text-[#e6edf3]">#@JobId.Value</span></span>
-            <a href="volunteer" class="text-[#e5b83a] hover:underline">Clear filter (work any job)</a>
+            <a href="volunteer" class="text-[#e5b83a] hover:underline">Clear filter (work any open job)</a>
         </div>
     }
 
     <!-- Main Work Execution Card -->
     <div class="rounded-lg border border-[#222d3b] bg-[#11171e] p-8 shadow-xl text-center space-y-6">
-        @if (currentChunk == null && !isWorking)
+        @if (!isLoopRunning)
         {
-            <div class="space-y-4 py-8">
+            <div class="space-y-4 py-6">
                 <div class="mx-auto h-16 w-16 rounded-full border border-[#2d3b4e] bg-[#0b0f14] flex items-center justify-center">
                     <span class="inline-block h-3 w-3 rounded-full bg-[#8b9bb4]"></span>
                 </div>
                 <div class="space-y-1">
                     <h2 class="text-lg font-medium text-[#e6edf3]">Tab Idle</h2>
-                    <p class="text-xs font-mono text-[#8b9bb4]">No chunks claimed yet.</p>
+                    <p class="text-xs font-mono text-[#8b9bb4]">
+                        @(justCompletedChunk != null
+                            ? $"Last completed: Job #{justCompletedChunk.JobId} · Chunk #{justCompletedChunk.ChunkIndex}"
+                            : "Ready to claim chunks one at a time.")
+                    </p>
                 </div>
 
-                <div class="pt-4 flex flex-col items-center space-y-4">
-                    <button @onclick="ClaimAndExecuteNextChunk"
-                            disabled="@isClaiming"
-                            class="px-6 py-3 rounded-md bg-[#e5b83a] text-[#0b0f14] font-semibold text-sm hover:bg-[#f0c54f] active:bg-[#d4a82b] disabled:opacity-50 transition-all focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
-                        @(isClaiming ? "Querying field for pending chunks..." : "Claim next chunk")
-                    </button>
+                @if (justCompletedChunk != null)
+                {
+                    <div class="p-3 rounded bg-[#0b0f14] border border-[#222d3b] text-left font-mono text-xs space-y-1 text-[#8b9bb4]">
+                        <div>Last Result: <span class="text-[#e5b83a]">@justCompletedChunk.ResultData</span></div>
+                        <div>Completed At: <span class="text-[#e6edf3]">@justCompletedChunk.CompletedAt?.ToLocalTime().ToString("T")</span></div>
+                    </div>
+                }
 
-                    <label class="flex items-center space-x-2 text-xs font-mono text-[#8b9bb4] cursor-pointer">
-                        <input type="checkbox" @bind="autoClaimNext" class="rounded border-[#2d3b4e] bg-[#0b0f14] text-[#e5b83a] focus:ring-0" />
-                        <span>Continuous contribution mode (auto-claim next)</span>
-                    </label>
+                <div class="pt-2 flex items-center justify-center space-x-3">
+                    <button @onclick="StartDonating"
+                            disabled="@isTransitioning"
+                            class="px-6 py-3 rounded-md bg-[#e5b83a] text-[#0b0f14] font-semibold text-sm hover:bg-[#f0c54f] active:bg-[#d4a82b] disabled:opacity-50 transition-all focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
+                        @(isTransitioning ? "Starting..." : "Start donating")
+                    </button>
+                    @if (justCompletedChunk != null)
+                    {
+                        <a href="jobs/@justCompletedChunk.JobId" class="px-4 py-3 rounded-md border border-[#222d3b] text-sm text-[#8b9bb4] hover:text-[#e6edf3]">
+                            Inspect job →
+                        </a>
+                    }
                 </div>
             </div>
         }
-        else if (isWorking)
+        else
         {
-            <!-- In-Progress Execution View -->
+            <!-- Active Auto-Loop View -->
             <div class="space-y-6 py-6">
-                <!-- Firefly amber dot indicator with pulse -->
                 <div class="mx-auto h-20 w-20 rounded-full border border-[#e5b83a]/40 bg-[#0b0f14] flex items-center justify-center relative">
                     <span class="inline-block h-5 w-5 rounded-full bg-[#e5b83a] animate-ping opacity-75"></span>
                     <span class="inline-block h-4 w-4 rounded-full bg-[#e5b83a] absolute"></span>
                 </div>
 
-                <div class="space-y-2">
-                    <div class="inline-block font-mono text-xs uppercase px-2.5 py-0.5 rounded border border-[#e5b83a]/40 text-[#e5b83a] bg-[#17202a]">
-                        Crunching Work Unit
+                @if (currentChunk != null && activeJob != null)
+                {
+                    <div class="space-y-2">
+                        <div class="inline-flex items-center space-x-2 font-mono text-xs uppercase px-2.5 py-0.5 rounded border border-[#e5b83a]/40 text-[#e5b83a] bg-[#17202a]">
+                            <span class="inline-block h-1.5 w-1.5 rounded-full bg-[#e5b83a]"></span>
+                            <span>@activeJob.JobType</span>
+                        </div>
+                        <h2 class="text-xl font-semibold text-[#e6edf3] font-mono">
+                            Job #@currentChunk.JobId · Chunk #@currentChunk.ChunkIndex
+                        </h2>
+                        <p class="font-mono text-xs text-[#8b9bb4]">
+                            Slice: <span class="text-[#e6edf3]">@currentChunk.InputSlice</span>
+                        </p>
                     </div>
-                    <h2 class="text-xl font-semibold text-[#e6edf3]">
-                        Job #@currentChunk?.JobId · Chunk #@currentChunk?.ChunkIndex
-                    </h2>
-                    <p class="font-mono text-xs text-[#8b9bb4]">
-                        Slice: <span class="text-[#e6edf3]">@currentChunk?.InputSlice</span>
-                    </p>
-                </div>
+                }
+                else
+                {
+                    <div class="space-y-2">
+                        <h2 class="text-lg font-medium text-[#e6edf3] font-mono">Claiming next chunk...</h2>
+                    </div>
+                }
 
-                <!-- Monospace elapsed timer -->
                 <div class="font-mono text-3xl font-bold tracking-wider text-[#e5b83a] bg-[#0b0f14] py-3 px-6 rounded-md border border-[#222d3b] inline-block">
                     @elapsedSeconds.ToString("00")s
                 </div>
 
-                <p class="text-xs text-[#8b9bb4] font-mono animate-pulse">
-                    Executing browser WebAssembly verification algorithm...
-                </p>
-            </div>
-        }
-        else if (justCompletedChunk != null)
-        {
-            <!-- Completed State -->
-            <div class="space-y-6 py-6">
-                <div class="mx-auto h-16 w-16 rounded-full border border-[#e5b83a] bg-[#e5b83a]/10 flex items-center justify-center">
-                    <span class="inline-block h-4 w-4 rounded-full bg-[#e5b83a]"></span>
-                </div>
-
-                <div class="space-y-1">
-                    <h2 class="text-lg font-semibold text-[#e6edf3]">Chunk #@justCompletedChunk.ChunkIndex Completed</h2>
-                    <p class="text-xs font-mono text-[#8b9bb4]">Result submitted & verified to Supabase.</p>
-                </div>
-
-                <div class="p-3 rounded bg-[#0b0f14] border border-[#222d3b] text-left font-mono text-xs space-y-1 text-[#8b9bb4]">
-                    <div>Payload: <span class="text-[#e5b83a]">@justCompletedChunk.ResultData</span></div>
-                    <div>Completed at: <span class="text-[#e6edf3]">@justCompletedChunk.CompletedAt?.ToLocalTime().ToString("T")</span></div>
-                </div>
-
-                <div class="flex items-center justify-center space-x-3 pt-2">
-                    <button @onclick="ClaimAndExecuteNextChunk"
-                            disabled="@isClaiming"
-                            class="px-5 py-2.5 rounded-md bg-[#e5b83a] text-[#0b0f14] font-semibold text-sm hover:bg-[#f0c54f] disabled:opacity-50 transition-all">
-                        @(isClaiming ? "Claiming..." : "Claim another chunk")
+                <div>
+                    <button @onclick="StopDonating"
+                            disabled="@isTransitioning"
+                            class="px-5 py-2.5 rounded-md border border-red-500/40 text-red-300 hover:bg-red-950/30 font-medium text-sm disabled:opacity-50 transition-all">
+                        @(isTransitioning ? "Stopping..." : "Stop")
                     </button>
-                    @if (justCompletedChunk != null)
-                    {
-                        <a href="jobs/@justCompletedChunk.JobId" class="px-4 py-2.5 rounded-md border border-[#222d3b] text-sm text-[#8b9bb4] hover:text-[#e6edf3]">
-                            Inspect job field →
-                        </a>
-                    }
                 </div>
             </div>
         }
@@ -131,12 +131,12 @@
     <!-- Session Stats -->
     <div class="grid grid-cols-2 gap-4 p-4 rounded-lg border border-[#222d3b] bg-[#11171e] text-center font-mono text-xs">
         <div>
-            <span class="text-[#8b9bb4] block mb-1">CHUNKS CRUNCHED THIS TAB</span>
+            <span class="text-[#8b9bb4] block mb-1">CHUNKS COMPLETED THIS SESSION</span>
             <span class="text-lg font-bold text-[#e5b83a]">@sessionCompletedCount</span>
         </div>
         <div>
-            <span class="text-[#8b9bb4] block mb-1">GRID STATUS</span>
-            <span class="text-lg font-bold text-[#e6edf3]">ONLINE</span>
+            <span class="text-[#8b9bb4] block mb-1">WORKER STATUS</span>
+            <span class="text-lg font-bold text-[#e6edf3]">@(isWorking ? "COMPUTING" : (isLoopRunning ? "CLAIMING" : "IDLE"))</span>
         </div>
     </div>
 </div>
@@ -145,178 +145,213 @@
     [SupplyParameterFromQuery]
     public long? JobId { get; set; }
 
-    private string volunteerNodeId = $"node-{Guid.NewGuid().ToString("N")[..6]}";
+    private string volunteerLabel = "vol-...";
+    private Job? activeJob;
     private WorkChunk? currentChunk;
     private WorkChunk? justCompletedChunk;
-    private bool isClaiming = false;
+    private bool isLoopRunning = false;
     private bool isWorking = false;
-    private bool autoClaimNext = true;
+    private bool isTransitioning = false;
     private int sessionCompletedCount = 0;
     private int elapsedSeconds = 0;
     private string? errorMessage;
+    private string? statusMessage;
 
-    private System.Threading.Timer? workTimer;
+    private CancellationTokenSource? loopCts;
+    private System.Threading.Timer? elapsedTimer;
 
-    private async Task ClaimAndExecuteNextChunk()
+    protected override async Task OnInitializedAsync()
     {
-        if (isClaiming || isWorking) return;
-
         try
         {
-            isClaiming = true; // Protect from double clicks
-            errorMessage = null;
-
-            // Fast Habit 2: Query for the first pending chunk in the database
-            var query = Db.From<WorkChunk>().Where(c => c.Status == "pending");
-
-            if (JobId.HasValue)
-            {
-                query = query.Where(c => c.JobId == JobId.Value);
-            }
-
-            var res = await query.Order(c => c.ChunkIndex, Ordering.Ascending)
-                                 .Range(0, 0) // Limit to 1 row
-                                 .Get();
-
-            var candidate = res.Models.FirstOrDefault();
-
-            if (candidate == null)
-            {
-                errorMessage = JobId.HasValue
-                    ? $"No unclaimed chunks available for Job #{JobId.Value}. All chunks claimed or completed."
-                    : "No unclaimed chunks in the field. All jobs completed or none available.";
-                isClaiming = false;
-                return;
-            }
-
-            // Claim the chunk atomically
-            await Db.From<WorkChunk>()
-                .Where(c => c.Id == candidate.Id && c.Status == "pending")
-                .Set(c => c.Status, "running")
-                .Set(c => c.VolunteerLabel!, volunteerNodeId)
-                .Update();
-
-            // Mark job as in_progress if currently open
-            await Db.From<Job>()
-                .Where(j => j.Id == candidate.JobId && j.Status == "open")
-                .Set(j => j.Status, "in_progress")
-                .Update();
-
-            candidate.Status = "running";
-            candidate.VolunteerLabel = volunteerNodeId;
-            currentChunk = candidate;
-            justCompletedChunk = null;
-            isWorking = true;
-            elapsedSeconds = 0;
-
-            // Update tab title for active work
-            try
-            {
-                await JS.InvokeVoidAsync("setDocumentTitle", $"Compute · Chunk {currentChunk.ChunkIndex} · Job #{currentChunk.JobId}");
-            }
-            catch { }
-
-            // Start elapsed timer
-            workTimer = new System.Threading.Timer(async _ =>
-            {
-                elapsedSeconds++;
-                await InvokeAsync(StateHasChanged);
-            }, null, 1000, 1000);
-
-            // Execute browser-side computational simulation
-            _ = Task.Run(async () =>
-            {
-                // Run computation simulation (e.g. 3.5 seconds)
-                await Task.Delay(3500);
-                await InvokeAsync(CompleteWork);
-            });
+            volunteerLabel = await JS.InvokeAsync<string>("computeBridge.getOrCreateVolunteerLabel");
         }
-        catch (Exception ex)
+        catch
         {
-            errorMessage = $"Error claiming chunk: {ex.Message}";
-        }
-        finally
-        {
-            isClaiming = false;
+            volunteerLabel = $"vol-{Guid.NewGuid().ToString("N")[..4]}";
         }
     }
 
-    private async Task CompleteWork()
+    private async Task StartDonating()
     {
-        if (currentChunk == null) return;
+        if (isLoopRunning || isTransitioning) return;
+
+        isTransitioning = true;
+        errorMessage = null;
+        statusMessage = null;
+        isLoopRunning = true;
+        loopCts = new CancellationTokenSource();
+        var token = loopCts.Token;
+        isTransitioning = false;
 
         try
         {
-            workTimer?.Dispose();
-            workTimer = null;
-
-            // Generate deterministic result checksum
-            var checksum = ((uint)(currentChunk.Id * 2654435761 + currentChunk.ChunkIndex * 997)).ToString("X8");
-            var resultPayload = $"{{\"checksum\":\"0x{checksum}\",\"node\":\"{volunteerNodeId}\",\"slice\":\"{currentChunk.InputSlice}\",\"status\":\"verified\"}}";
-
-            // Submit completed chunk to database
-            await Db.From<WorkChunk>()
-                .Where(c => c.Id == currentChunk.Id)
-                .Set(c => c.Status, "done")
-                .Set(c => c.ResultData!, resultPayload)
-                .Set(c => c.CompletedAt!, DateTime.UtcNow)
-                .Update();
-
-            currentChunk.Status = "done";
-            currentChunk.ResultData = resultPayload;
-            currentChunk.CompletedAt = DateTime.UtcNow;
-
-            justCompletedChunk = currentChunk;
-            currentChunk = null;
-            isWorking = false;
-            sessionCompletedCount++;
-
-            // Restore title
-            try
+            activeJob = await ClaimService.GetTargetJobAsync(JobId);
+            if (activeJob == null)
             {
-                await JS.InvokeVoidAsync("setDocumentTitle", "Compute · Distributed Grid");
+                statusMessage = JobId.HasValue
+                    ? $"Job #{JobId.Value} was not found or has been archived."
+                    : "No open jobs available right now.";
+                return;
             }
-            catch { }
 
-            // Check if all chunks for this job are completed
-            try
+            while (!token.IsCancellationRequested)
             {
-                var remaining = await Db.From<WorkChunk>()
-                    .Where(c => c.JobId == justCompletedChunk.JobId && c.Status != "done")
-                    .Get();
-
-                if (remaining.Models.Count == 0)
+                if (activeJob == null || activeJob.Status == "completed")
                 {
-                    await Db.From<Job>()
-                        .Where(j => j.Id == justCompletedChunk.JobId)
-                        .Set(j => j.Status, "completed")
-                        .Update();
+                    if (JobId.HasValue)
+                    {
+                        statusMessage = $"Job #{JobId.Value} has no claimable chunks remaining.";
+                        break;
+                    }
+
+                    activeJob = await ClaimService.GetTargetJobAsync(null);
+                    if (activeJob == null)
+                    {
+                        statusMessage = "No claimable chunks remain in any open job.";
+                        break;
+                    }
                 }
-            }
-            catch { }
 
-            StateHasChanged();
+                currentChunk = await ClaimService.ClaimNextChunkAsync(activeJob.Id, volunteerLabel);
+                if (currentChunk == null)
+                {
+                    if (JobId.HasValue)
+                    {
+                        statusMessage = $"No claimable chunks remain for Job #{JobId.Value}.";
+                        break;
+                    }
 
-            // Auto-claim next if enabled
-            if (autoClaimNext)
-            {
-                await Task.Delay(1200);
-                await ClaimAndExecuteNextChunk();
+                    // In "any open job" mode, check once after a short delay or stop cleanly.
+                    statusMessage = "No claimable chunks remain right now.";
+                    break;
+                }
+
+                isWorking = true;
+                elapsedSeconds = 0;
+                StateHasChanged();
+
+                await SetTitleSafe($"Compute · Chunk {currentChunk.ChunkIndex} · Job #{currentChunk.JobId}");
+                StartElapsedTimer();
+
+                string resultData;
+                try
+                {
+                    resultData = await JS.InvokeAsync<string>(
+                        "computeBridge.runChunk",
+                        token,
+                        activeJob.JobType,
+                        currentChunk.InputSlice,
+                        activeJob.JobParams);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (JSException jsEx) when (jsEx.Message.Contains("WORKER_TERMINATED", StringComparison.Ordinal))
+                {
+                    break;
+                }
+                finally
+                {
+                    StopElapsedTimer();
+                    isWorking = false;
+                }
+
+                if (token.IsCancellationRequested)
+                {
+                    break;
+                }
+
+                var submitted = await ClaimService.SubmitResultAsync(currentChunk, volunteerLabel, resultData);
+                if (submitted)
+                {
+                    currentChunk.Status = "done";
+                    currentChunk.ResultData = resultData;
+                    currentChunk.CompletedAt = DateTime.UtcNow;
+                    justCompletedChunk = currentChunk;
+                    sessionCompletedCount++;
+                }
+
+                currentChunk = null;
+                await SetTitleSafe("Compute");
+                StateHasChanged();
+
+                await Task.Delay(250, token);
             }
+        }
+        catch (OperationCanceledException)
+        {
+            // Normal stop
         }
         catch (Exception ex)
         {
-            errorMessage = $"Error completing chunk: {ex.Message}";
-            isWorking = false;
+            errorMessage = $"Volunteer loop error: {ex.Message}";
         }
+        finally
+        {
+            StopElapsedTimer();
+            isWorking = false;
+            isLoopRunning = false;
+            currentChunk = null;
+            isTransitioning = false;
+            await SetTitleSafe("Compute");
+            StateHasChanged();
+        }
+    }
+
+    private async Task StopDonating()
+    {
+        if (!isLoopRunning || isTransitioning) return;
+
+        isTransitioning = true;
+        try
+        {
+            loopCts?.Cancel();
+            await JS.InvokeVoidAsync("computeBridge.terminateWorker");
+        }
+        catch { }
+        finally
+        {
+            statusMessage = "Stopped volunteering.";
+            isTransitioning = false;
+        }
+    }
+
+    private void StartElapsedTimer()
+    {
+        StopElapsedTimer();
+        elapsedTimer = new System.Threading.Timer(async _ =>
+        {
+            elapsedSeconds++;
+            await InvokeAsync(StateHasChanged);
+        }, null, 1000, 1000);
+    }
+
+    private void StopElapsedTimer()
+    {
+        elapsedTimer?.Dispose();
+        elapsedTimer = null;
+    }
+
+    private async Task SetTitleSafe(string title)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("setDocumentTitle", title);
+        }
+        catch { }
     }
 
     public void Dispose()
     {
-        workTimer?.Dispose();
+        loopCts?.Cancel();
+        loopCts?.Dispose();
+        StopElapsedTimer();
         try
         {
-            JS.InvokeVoidAsync("setDocumentTitle", "Compute");
+            _ = JS.InvokeVoidAsync("computeBridge.terminateWorker");
+            _ = JS.InvokeVoidAsync("setDocumentTitle", "Compute");
         }
         catch { }
     }
