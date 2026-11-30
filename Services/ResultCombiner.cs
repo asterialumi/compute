@@ -10,7 +10,11 @@ public sealed record CombinedResult(
     string SummaryText,
     string? RawValue,
     int DistinctVolunteers,
-    TimeSpan? TotalElapsed);
+    TimeSpan? TotalElapsed,
+    string? VerificationHash = null,
+    long? VerificationNonce = null,
+    string? VerificationSeed = null,
+    string? VerificationPrefix = null);
 
 public static class ResultCombiner
 {
@@ -42,6 +46,7 @@ public static class ResultCombiner
         {
             "count_primes" => CombineCountPrimes(doneChunks, isPartial, distinctVolunteers, elapsed),
             "collatz_longest" => CombineCollatzLongest(doneChunks, isPartial, distinctVolunteers, elapsed),
+            "hash_search" => CombineHashSearch(doneChunks, isPartial, distinctVolunteers, elapsed, job.JobParams),
             _ => new CombinedResult(false, isPartial, "Unsupported job type.", null, distinctVolunteers, elapsed)
         };
     }
@@ -116,5 +121,76 @@ public static class ResultCombiner
         var summary = $"n = {bestN:N0}  ({bestSteps:N0} steps)";
         var raw = JsonSerializer.Serialize(new { n = bestN, steps = bestSteps });
         return new CombinedResult(true, isPartial, summary, raw, distinctVolunteers, elapsed);
+    }
+
+    private static CombinedResult CombineHashSearch(
+        IReadOnlyList<WorkChunk> doneChunks,
+        bool isPartial,
+        int distinctVolunteers,
+        TimeSpan? elapsed,
+        string? jobParamsJson)
+    {
+        if (doneChunks.Count == 0)
+        {
+            return new CombinedResult(false, isPartial, "Waiting for completed chunks...", null, distinctVolunteers, elapsed);
+        }
+
+        // Parse job_params for verification metadata.
+        string seed = "compute";
+        string prefix = "0000";
+        if (!string.IsNullOrWhiteSpace(jobParamsJson))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(jobParamsJson);
+                var root = doc.RootElement;
+                if (root.TryGetProperty("seed", out var seedEl)) seed = seedEl.GetString() ?? seed;
+                if (root.TryGetProperty("prefix", out var prefEl)) prefix = prefEl.GetString() ?? prefix;
+            }
+            catch { /* use defaults */ }
+        }
+
+        // Find the winning chunk: lowest nonce among found=true results.
+        long? bestNonce = null;
+        string? bestHash = null;
+
+        foreach (var chunk in doneChunks)
+        {
+            if (string.IsNullOrWhiteSpace(chunk.ResultData)) continue;
+            try
+            {
+                using var doc = JsonDocument.Parse(chunk.ResultData);
+                var root = doc.RootElement;
+                if (!root.TryGetProperty("found", out var foundEl) || !foundEl.GetBoolean()) continue;
+                if (!root.TryGetProperty("nonce", out var nonceEl)) continue;
+                long nonce = nonceEl.GetInt64();
+                string hash = root.TryGetProperty("hash", out var hashEl) ? (hashEl.GetString() ?? "") : "";
+                if (bestNonce == null || nonce < bestNonce.Value)
+                {
+                    bestNonce = nonce;
+                    bestHash = hash;
+                }
+            }
+            catch { /* skip malformed */ }
+        }
+
+        // Check whether any chunk hasn't found it yet (still pending or no match).
+        bool anyFound = bestNonce.HasValue;
+
+        if (!anyFound)
+        {
+            // All done chunks returned found=false; still partial if not all chunks done.
+            string msg = isPartial ? "Searching... no match in completed chunks yet." : "No match found in range.";
+            return new CombinedResult(false, isPartial, msg, null, distinctVolunteers, elapsed);
+        }
+
+        var summary = $"nonce {bestNonce:N0}  (prefix \"{prefix}\" matched)";
+        var raw = JsonSerializer.Serialize(new { found = true, nonce = bestNonce!.Value, hash = bestHash });
+        // Surface nonce + hash + params for main-thread re-verification in the UI.
+        return new CombinedResult(true, isPartial, summary, raw, distinctVolunteers, elapsed,
+            VerificationHash: bestHash,
+            VerificationNonce: bestNonce,
+            VerificationSeed: seed,
+            VerificationPrefix: prefix);
     }
 }

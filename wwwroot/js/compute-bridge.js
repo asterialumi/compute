@@ -96,6 +96,20 @@
                     reject(new Error("WORKER_TERMINATED"));
                 }
             }
+        },
+
+        verifySha256: async function (seed, nonce, expectedHash, prefix) {
+            try {
+                const enc = new TextEncoder();
+                const msg = enc.encode(`${seed}:${nonce}`);
+                const buf = await crypto.subtle.digest("SHA-256", msg);
+                const hex = Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, "0")).join("");
+                const hashMatch = hex.toLowerCase() === (expectedHash || "").toLowerCase();
+                const prefixMatch = hex.toLowerCase().startsWith((prefix || "").toLowerCase());
+                return JSON.stringify({ hex, hashMatch, prefixMatch });
+            } catch (err) {
+                return JSON.stringify({ error: err instanceof Error ? err.message : String(err) });
+            }
         }
     };
 })();

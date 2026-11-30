@@ -1,7 +1,9 @@
 @page "/jobs/{Id:long}"
 @using Compute.Services
+@using System.Text.Json
 @inject Supabase.Client Db
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 @implements IDisposable
 
 <div class="space-y-8">
@@ -100,6 +102,29 @@
             <div class="font-mono text-2xl font-bold text-[#e5b83a]">
                 @combined.SummaryText
             </div>
+            @if (combined.VerificationNonce.HasValue)
+            {
+                <div class="pt-2 font-mono text-xs space-y-1 border-t border-[#222d3b]">
+                    <span class="text-[#8b9bb4] block">MAIN-THREAD VERIFICATION</span>
+                    @if (verifyResult == null)
+                    {
+                        <span class="text-[#8b9bb4]">Computing re-hash...</span>
+                    }
+                    else if (verifyResult.Value.Error != null)
+                    {
+                        <span class="text-red-400">Verification error: @verifyResult.Value.Error</span>
+                    }
+                    else
+                    {
+                        <div class="flex items-center space-x-3">
+                            <span class="px-2 py-0.5 rounded border @(verifyResult.Value.HashMatch && verifyResult.Value.PrefixMatch ? "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a]" : "border-red-500/40 text-red-400")">
+                                @(verifyResult.Value.HashMatch && verifyResult.Value.PrefixMatch ? "VERIFIED" : "MISMATCH")
+                            </span>
+                            <span class="text-[#8b9bb4] break-all">SHA-256: <span class="text-[#e6edf3]">@verifyResult.Value.Hex</span></span>
+                        </div>
+                    }
+                </div>
+            }
             <div class="grid grid-cols-3 gap-4 pt-2 border-t border-[#222d3b] font-mono text-xs">
                 <div>
                     <span class="text-[#8b9bb4] block mb-1">DISTINCT VOLUNTEERS</span>
@@ -250,6 +275,8 @@
     [Parameter]
     public long Id { get; set; }
 
+    private record struct VerifyResult(string? Hex, bool HashMatch, bool PrefixMatch, string? Error);
+
     private Job? job;
     private List<WorkChunk> chunks = new();
     private WorkChunk? selectedChunk;
@@ -258,6 +285,8 @@
     private string? errorMessage;
     private PeriodicTimer? pollTimer;
     private CancellationTokenSource cts = new();
+    private VerifyResult? verifyResult;
+    private long? lastVerifiedNonce;
 
     private int completedCount => chunks.Count(c => c.Status == "done");
     private int completionPercentage => chunks.Count > 0 ? (int)Math.Round((double)completedCount / chunks.Count * 100) : 0;
@@ -309,6 +338,44 @@
         finally
         {
             isLoading = false;
+        }
+        await RunVerificationIfNeeded();
+    }
+
+    private async Task RunVerificationIfNeeded()
+    {
+        if (job?.JobType != "hash_search") return;
+        var combined = ResultCombiner.Combine(job, chunks);
+        if (!combined.VerificationNonce.HasValue) return;
+        // Skip if already verified this nonce.
+        if (lastVerifiedNonce == combined.VerificationNonce.Value) return;
+        lastVerifiedNonce = combined.VerificationNonce.Value;
+        verifyResult = null;
+        try
+        {
+            var json = await JS.InvokeAsync<string>(
+                "computeBridge.verifySha256",
+                combined.VerificationSeed,
+                combined.VerificationNonce.Value,
+                combined.VerificationHash,
+                combined.VerificationPrefix);
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("error", out var errEl))
+            {
+                verifyResult = new VerifyResult(null, false, false, errEl.GetString());
+            }
+            else
+            {
+                var hex = root.TryGetProperty("hex", out var hexEl) ? hexEl.GetString() : null;
+                var hashMatch = root.TryGetProperty("hashMatch", out var hmEl) && hmEl.GetBoolean();
+                var prefixMatch = root.TryGetProperty("prefixMatch", out var pmEl) && pmEl.GetBoolean();
+                verifyResult = new VerifyResult(hex, hashMatch, prefixMatch, null);
+            }
+        }
+        catch (Exception ex)
+        {
+            verifyResult = new VerifyResult(null, false, false, ex.Message);
         }
     }
 

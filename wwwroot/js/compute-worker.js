@@ -97,6 +97,21 @@ const handlers = {
     collatz_longest: (inputSlice) => {
         const { start, end } = parseSlice(inputSlice);
         return collatzLongest(start, end);
+    },
+    hash_search: async (inputSlice, jobParams) => {
+        const { start, end } = parseSlice(inputSlice);
+        const seed = (jobParams && jobParams.seed) ? String(jobParams.seed) : "compute";
+        const prefix = (jobParams && jobParams.prefix) ? String(jobParams.prefix).toLowerCase() : "0000";
+        const enc = new TextEncoder();
+        for (let nonce = start; nonce <= end; nonce++) {
+            const msg = enc.encode(`${seed}:${nonce}`);
+            const buf = await crypto.subtle.digest("SHA-256", msg);
+            const hex = Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, "0")).join("");
+            if (hex.startsWith(prefix)) {
+                return JSON.stringify({ found: true, nonce, hash: hex });
+            }
+        }
+        return JSON.stringify({ found: false });
     }
 };
 
