@@ -168,4 +168,27 @@ public sealed class ChunkClaimService
 
         return true;
     }
+
+    /// <summary>
+    /// Releases a running chunk back to pending when a volunteer presses Stop or navigates away.
+    /// If the update fails (or the browser tab closes), the 2-minute stale-claim rule is the fallback.
+    /// </summary>
+    public async Task ReleaseChunkAsync(long chunkId, string volunteerLabel)
+    {
+        if (string.IsNullOrWhiteSpace(volunteerLabel)) return;
+
+        try
+        {
+            await _db.From<WorkChunk>()
+                .Where(c => c.Id == chunkId && c.Status == "running" && c.VolunteerLabel == volunteerLabel)
+                .Set(c => c.Status, "pending")
+                .Set(c => c.VolunteerLabel!, null!)
+                .Set(c => c.ClaimedAt!, null!)
+                .Update();
+        }
+        catch
+        {
+            // Ignore quietly; the 2-minute stale-claim rule in ClaimNextChunkAsync is the fallback.
+        }
+    }
 }

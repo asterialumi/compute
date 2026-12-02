@@ -3,7 +3,7 @@
 @inject ChunkClaimService ClaimService
 @inject VolunteerIdentityService IdentityService
 @inject IJSRuntime JS
-@implements IDisposable
+@implements IAsyncDisposable
 
 <div class="max-w-2xl mx-auto space-y-8">
     <!-- Header -->
@@ -267,7 +267,7 @@
                     isWorking = false;
                 }
 
-                if (token.IsCancellationRequested)
+                if (token.IsCancellationRequested || currentChunk == null)
                 {
                     break;
                 }
@@ -314,10 +314,17 @@
         if (!isLoopRunning || isTransitioning) return;
 
         isTransitioning = true;
+        var chunkToRelease = currentChunk;
+        currentChunk = null;
         try
         {
             loopCts?.Cancel();
             await JS.InvokeVoidAsync("computeBridge.terminateWorker");
+            if (chunkToRelease != null)
+            {
+                // Release back to pending immediately; the 2-minute stale-claim rule is the fallback if this fails.
+                await ClaimService.ReleaseChunkAsync(chunkToRelease.Id, volunteerLabel);
+            }
         }
         catch { }
         finally
@@ -352,16 +359,27 @@
         catch { }
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
+        var chunkToRelease = currentChunk;
+        currentChunk = null;
+
         loopCts?.Cancel();
         loopCts?.Dispose();
+        loopCts = null;
         StopElapsedTimer();
+
         try
         {
-            _ = JS.InvokeVoidAsync("computeBridge.terminateWorker");
-            _ = JS.InvokeVoidAsync("setDocumentTitle", "Compute");
+            await JS.InvokeVoidAsync("computeBridge.terminateWorker");
+            await JS.InvokeVoidAsync("setDocumentTitle", "Compute");
         }
         catch { }
+
+        if (chunkToRelease != null)
+        {
+            // Best-effort release when leaving Donate inside the app; closed tabs rely on the 2-minute stale rule.
+            await ClaimService.ReleaseChunkAsync(chunkToRelease.Id, volunteerLabel);
+        }
     }
 }
