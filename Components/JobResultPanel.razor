@@ -1,78 +1,168 @@
+@using System.Globalization
+@using System.Text.Json
 @using Compute.Services
 
-<div class="rounded-lg border border-[#222d3b] bg-[#11171e] p-6 space-y-4">
+@{
+    var hasRange = RangeParser.TryParseRange(Job.InputRange, out var rangeStart, out var rangeEnd, out _);
+    var headlineColor = !Combined.HasResult
+        ? "text-[#8b9bb4]"
+        : (Combined.IsPartial ? "text-[#e5b83a]/70" : "text-[#e5b83a]");
+    var panelBorder = !Combined.IsPartial && Combined.HasResult
+        ? "border-[#e5b83a]/40"
+        : "border-[#222d3b]";
+}
+
+<section aria-label="Job result" class="rounded-lg border @panelBorder bg-[#11171e] p-6 sm:p-8 space-y-5">
     <div class="flex items-center justify-between border-b border-[#222d3b] pb-3">
-        <h2 class="text-base font-semibold text-[#e6edf3]">Result</h2>
-        <span class="px-2.5 py-0.5 rounded text-xs font-mono uppercase tracking-wider border @(Combined.IsPartial ? "border-[#222d3b] bg-[#0b0f14] text-[#8b9bb4]" : "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a]")">
-            @(Combined.IsPartial ? "PARTIAL" : "FINAL")
+        <div class="flex items-center space-x-2">
+            <h2 class="text-sm font-semibold uppercase tracking-wider text-[#8b9bb4]">Result</h2>
+        </div>
+        <span class="inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded text-xs font-mono uppercase tracking-wider border @(Combined.IsPartial ? "border-dashed border-[#2d3b4e] bg-[#0b0f14] text-[#8b9bb4]" : "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a]")">
+            <span class="inline-block h-1.5 w-1.5 rounded-full @(Combined.IsPartial ? "bg-[#8b9bb4]/60" : "bg-[#e5b83a]")" aria-hidden="true"></span>
+            <span>@(Combined.IsPartial ? "PARTIAL" : "FINAL")</span>
         </span>
     </div>
 
     @switch (Job.JobType)
     {
         case "count_primes":
-            <div class="font-mono text-2xl font-bold text-[#e5b83a]">
-                @Combined.SummaryText
+        {
+            long primeCount = 0;
+            var hasCount = Combined.HasResult && long.TryParse(Combined.RawValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out primeCount);
+            <div class="space-y-2 py-1">
+                <div class="text-[11px] font-mono uppercase tracking-widest text-[#8b9bb4]">
+                    Primes Counted
+                </div>
+                @if (hasCount)
+                {
+                    <div class="font-mono text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight tabular-nums @headlineColor">
+                        @primeCount.ToString("N0", CultureInfo.InvariantCulture)
+                    </div>
+                }
+                else
+                {
+                    <div class="font-mono text-2xl sm:text-3xl font-semibold text-[#8b9bb4]">
+                        @Combined.SummaryText
+                    </div>
+                }
+                <p class="text-sm text-[#8b9bb4] font-mono">
+                    @(hasRange
+                        ? $"primes between {rangeStart:N0} and {rangeEnd:N0}"
+                        : $"primes in range {Job.InputRange}")
+                </p>
             </div>
             break;
+        }
 
         case "collatz_longest":
-            <div class="font-mono text-2xl font-bold text-[#e5b83a]">
-                @Combined.SummaryText
+        {
+            var parsed = TryParseCollatz(Combined.RawValue);
+            <div class="space-y-2 py-1">
+                <div class="text-[11px] font-mono uppercase tracking-widest text-[#8b9bb4]">
+                    Longest Collatz Chain
+                </div>
+                @if (parsed.HasValue)
+                {
+                    <div class="font-mono text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight tabular-nums @headlineColor">
+                        n = @parsed.Value.N.ToString("N0", CultureInfo.InvariantCulture)
+                    </div>
+                    <p class="text-sm text-[#8b9bb4] font-mono">
+                        start n = @parsed.Value.N.ToString("N0", CultureInfo.InvariantCulture) with @parsed.Value.Steps.ToString("N0", CultureInfo.InvariantCulture) steps@(hasRange ? $" (range {rangeStart:N0}..{rangeEnd:N0})" : "")
+                    </p>
+                }
+                else
+                {
+                    <div class="font-mono text-2xl sm:text-3xl font-semibold text-[#8b9bb4]">
+                        @Combined.SummaryText
+                    </div>
+                    <p class="text-sm text-[#8b9bb4] font-mono">
+                        @(hasRange ? $"searching {rangeStart:N0} to {rangeEnd:N0}" : $"range {Job.InputRange}")
+                    </p>
+                }
             </div>
             break;
+        }
 
         case "hash_search":
-            <div class="font-mono text-2xl font-bold text-[#e5b83a]">
-                @Combined.SummaryText
-            </div>
-            @if (Combined.VerificationNonce.HasValue)
-            {
-                <div class="pt-2 font-mono text-xs space-y-1 border-t border-[#222d3b]">
-                    <span class="text-[#8b9bb4] block">MAIN-THREAD VERIFICATION</span>
-                    @if (Verification == null)
-                    {
-                        <span class="text-[#8b9bb4]">Computing re-hash...</span>
-                    }
-                    else if (Verification.Error != null)
-                    {
-                        <span class="text-red-400">Verification error: @Verification.Error</span>
-                    }
-                    else
-                    {
-                        <div class="flex items-center space-x-3">
-                            <span class="px-2 py-0.5 rounded border @(Verification.HashMatch && Verification.PrefixMatch ? "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a]" : "border-red-500/40 text-red-400")">
+        {
+            var meta = ParseHashParams(Job.JobParams);
+            <div class="space-y-2 py-1">
+                <div class="text-[11px] font-mono uppercase tracking-widest text-[#8b9bb4]">
+                    SHA-256 Prefix Match
+                </div>
+                @if (Combined.VerificationNonce.HasValue)
+                {
+                    <div class="font-mono text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight tabular-nums @headlineColor">
+                        @Combined.VerificationNonce.Value.ToString("N0", CultureInfo.InvariantCulture)
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2.5 text-sm font-mono text-[#8b9bb4]">
+                        <span>prefix <span class="text-[#e6edf3]">"@(Combined.VerificationPrefix ?? meta.Prefix)"</span> matched (seed <span class="text-[#e6edf3]">"@(Combined.VerificationSeed ?? meta.Seed)"</span>)</span>
+                        @if (Verification == null)
+                        {
+                            <span class="px-2 py-0.5 rounded text-xs border border-[#222d3b] bg-[#0b0f14] text-[#8b9bb4]">
+                                Verifying...
+                            </span>
+                        }
+                        else if (Verification.Error != null)
+                        {
+                            <span class="px-2 py-0.5 rounded text-xs border border-red-500/40 text-red-400">
+                                Verification error: @Verification.Error
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="px-2 py-0.5 rounded text-xs uppercase tracking-wider border @(Verification.HashMatch && Verification.PrefixMatch ? "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a]" : "border-red-500/40 text-red-400")">
                                 @(Verification.HashMatch && Verification.PrefixMatch ? "VERIFIED" : "MISMATCH")
                             </span>
-                            <span class="text-[#8b9bb4] break-all">SHA-256: <span class="text-[#e6edf3]">@Verification.Hex</span></span>
+                        }
+                    </div>
+                    @if (Verification?.Hex != null)
+                    {
+                        <div class="text-xs font-mono text-[#8b9bb4] break-all pt-1">
+                            SHA-256: <span class="text-[#e6edf3]">@Verification.Hex</span>
                         </div>
                     }
-                </div>
-            }
+                }
+                else
+                {
+                    <div class="font-mono text-2xl sm:text-3xl font-semibold text-[#8b9bb4]">
+                        @Combined.SummaryText
+                    </div>
+                    <p class="text-sm text-[#8b9bb4] font-mono">
+                        seed "@meta.Seed" · prefix "@meta.Prefix"@(hasRange ? $" · nonces {rangeStart:N0}..{rangeEnd:N0}" : "")
+                    </p>
+                }
+            </div>
             break;
+        }
 
         default:
-            <div class="font-mono text-2xl font-bold text-[#e5b83a]">
-                @Combined.SummaryText
+            <div class="space-y-2 py-1">
+                <div class="text-[11px] font-mono uppercase tracking-widest text-[#8b9bb4]">
+                    @Job.JobType
+                </div>
+                <div class="font-mono text-4xl sm:text-5xl font-bold tracking-tight @headlineColor">
+                    @Combined.SummaryText
+                </div>
             </div>
             break;
     }
 
-    <div class="grid grid-cols-3 gap-4 pt-2 border-t border-[#222d3b] font-mono text-xs">
+    <div class="flex flex-wrap items-center gap-x-6 gap-y-2 pt-3 border-t border-[#222d3b] font-mono text-xs text-[#8b9bb4]">
         <div>
-            <span class="text-[#8b9bb4] block mb-1">DISTINCT VOLUNTEERS</span>
-            <span class="text-[#e6edf3]">@Combined.DistinctVolunteers</span>
+            <span>Volunteers:</span>
+            <span class="text-[#e6edf3] ml-1">@Combined.DistinctVolunteers</span>
         </div>
         <div>
-            <span class="text-[#8b9bb4] block mb-1">TOTAL ELAPSED</span>
-            <span class="text-[#e6edf3]">@FormatElapsed(Combined.TotalElapsed)</span>
+            <span>Elapsed:</span>
+            <span class="text-[#e6edf3] ml-1">@FormatElapsed(Combined.TotalElapsed)</span>
         </div>
         <div>
-            <span class="text-[#8b9bb4] block mb-1">CHUNKS DONE</span>
-            <span class="text-[#e6edf3]">@CompletedCount / @Chunks.Count (@CompletionPercentage%)</span>
+            <span>Chunks done:</span>
+            <span class="text-[#e6edf3] ml-1">@CompletedCount / @Chunks.Count (@CompletionPercentage%)</span>
         </div>
     </div>
-</div>
+</section>
 
 @code {
     [Parameter, EditorRequired]
@@ -92,6 +182,38 @@
 
     [Parameter]
     public int CompletionPercentage { get; set; }
+
+    private static (long N, long Steps)? TryParseCollatz(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(raw);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("n", out var nEl) && root.TryGetProperty("steps", out var stepsEl))
+            {
+                return (nEl.GetInt64(), stepsEl.GetInt64());
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    private static (string Seed, string Prefix) ParseHashParams(string? jobParams)
+    {
+        string seed = "compute";
+        string prefix = "0000";
+        if (string.IsNullOrWhiteSpace(jobParams)) return (seed, prefix);
+        try
+        {
+            using var doc = JsonDocument.Parse(jobParams);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("seed", out var seedEl)) seed = seedEl.GetString() ?? seed;
+            if (root.TryGetProperty("prefix", out var prefEl)) prefix = prefEl.GetString() ?? prefix;
+        }
+        catch { }
+        return (seed, prefix);
+    }
 
     private static string FormatElapsed(TimeSpan? elapsed)
     {

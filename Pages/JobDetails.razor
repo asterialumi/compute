@@ -67,26 +67,26 @@
     }
     else
     {
-        <!-- Job Metadata Panel -->
-        <div class="grid grid-cols-2 sm:grid-cols-5 gap-4 p-4 rounded-lg border border-[#222d3b] bg-[#11171e] text-xs font-mono">
+        <!-- Job Metadata Strip -->
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 px-4 py-3 rounded-lg border border-[#222d3b] bg-[#11171e] text-xs font-mono">
             <div>
-                <span class="text-[#8b9bb4] block mb-1">JOB TYPE</span>
+                <span class="text-[#8b9bb4] block mb-0.5 text-[10px]">JOB TYPE</span>
                 <span class="text-[#e5b83a]">@job.JobType</span>
             </div>
             <div>
-                <span class="text-[#8b9bb4] block mb-1">INPUT RANGE</span>
+                <span class="text-[#8b9bb4] block mb-0.5 text-[10px]">INPUT RANGE</span>
                 <span class="text-[#e6edf3]">@job.InputRange</span>
             </div>
             <div>
-                <span class="text-[#8b9bb4] block mb-1">OUTPUT FORMAT</span>
+                <span class="text-[#8b9bb4] block mb-0.5 text-[10px]">OUTPUT FORMAT</span>
                 <span class="text-[#e6edf3]">@job.OutputFormat</span>
             </div>
             <div>
-                <span class="text-[#8b9bb4] block mb-1">MAX FILE SIZE</span>
+                <span class="text-[#8b9bb4] block mb-0.5 text-[10px]">MAX FILE SIZE</span>
                 <span class="text-[#e6edf3]">@job.MaxFileSizeMb MB</span>
             </div>
             <div>
-                <span class="text-[#8b9bb4] block mb-1">CREATED AT</span>
+                <span class="text-[#8b9bb4] block mb-0.5 text-[10px]">CREATED AT</span>
                 <span class="text-[#e6edf3]">@job.CreatedAt.ToLocalTime().ToString("g")</span>
             </div>
         </div>
