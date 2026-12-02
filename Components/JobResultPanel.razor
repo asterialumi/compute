@@ -1,6 +1,7 @@
 @using System.Globalization
 @using System.Text.Json
 @using Compute.Services
+@inject IJSRuntime JS
 
 @{
     var hasRange = RangeParser.TryParseRange(Job.InputRange, out var rangeStart, out var rangeEnd, out _);
@@ -13,14 +14,34 @@
 }
 
 <section aria-label="Job result" class="rounded-lg border @panelBorder bg-[#11171e] p-6 sm:p-8 space-y-5">
-    <div class="flex items-center justify-between border-b border-[#222d3b] pb-3">
-        <div class="flex items-center space-x-2">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#222d3b] pb-3">
+        <div class="flex items-center space-x-3">
             <h2 class="text-sm font-semibold uppercase tracking-wider text-[#8b9bb4]">Result</h2>
+            <span class="inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded text-xs font-mono uppercase tracking-wider border @(Combined.IsPartial ? "border-dashed border-[#2d3b4e] bg-[#0b0f14] text-[#8b9bb4]" : "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a]")">
+                <span class="inline-block h-1.5 w-1.5 rounded-full @(Combined.IsPartial ? "bg-[#8b9bb4]/60" : "bg-[#e5b83a]")" aria-hidden="true"></span>
+                <span>@(Combined.IsPartial ? "PARTIAL" : "FINAL")</span>
+            </span>
         </div>
-        <span class="inline-flex items-center justify-center gap-1.5 px-2.5 py-0.5 rounded text-xs font-mono uppercase tracking-wider border @(Combined.IsPartial ? "border-dashed border-[#2d3b4e] bg-[#0b0f14] text-[#8b9bb4]" : "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a]")">
-            <span class="inline-block h-1.5 w-1.5 rounded-full @(Combined.IsPartial ? "bg-[#8b9bb4]/60" : "bg-[#e5b83a]")" aria-hidden="true"></span>
-            <span>@(Combined.IsPartial ? "PARTIAL" : "FINAL")</span>
-        </span>
+
+        <div class="flex items-center space-x-2">
+            <select aria-label="Export format"
+                    @bind="selectedFormat"
+                    disabled="@isExporting"
+                    class="font-mono text-xs rounded border border-[#222d3b] bg-[#0b0f14] px-2.5 py-1.5 text-[#e6edf3] focus:border-[#e5b83a] focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
+                <option value="json">json</option>
+                <option value="csv">csv</option>
+                <option value="plaintext">plaintext</option>
+            </select>
+            <button type="button"
+                    @onclick="ExportAsync"
+                    disabled="@(isExporting || Chunks.Count == 0)"
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#2d3b4e] bg-[#17202a] text-xs font-mono text-[#e6edf3] hover:border-[#e5b83a] hover:text-[#e5b83a] disabled:opacity-40 transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                    <path d="M8 2.5v7.5m0 0L5 7m3 3l3-3M3 12.5h10" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>@(isExporting ? "Exporting..." : (Combined.IsPartial ? "Export partial" : "Export"))</span>
+            </button>
+        </div>
     </div>
 
     @switch (Job.JobType)
@@ -182,6 +203,37 @@
 
     [Parameter]
     public int CompletionPercentage { get; set; }
+
+    private string selectedFormat = "json";
+    private long? initializedJobId;
+    private bool isExporting = false;
+
+    protected override void OnParametersSet()
+    {
+        if (initializedJobId != Job.Id)
+        {
+            initializedJobId = Job.Id;
+            selectedFormat = ResultExporter.NormalizeFormat(Job.OutputFormat);
+        }
+    }
+
+    private async Task ExportAsync()
+    {
+        if (isExporting || Chunks.Count == 0) return;
+        try
+        {
+            isExporting = true;
+            var format = ResultExporter.NormalizeFormat(selectedFormat);
+            var content = ResultExporter.BuildContent(Job, Chunks, Combined, Verification, format);
+            var fileName = ResultExporter.GetFileName(Job, format);
+            var mimeType = ResultExporter.GetMimeType(format);
+            await JS.InvokeVoidAsync("computeBridge.downloadTextFile", fileName, mimeType, content);
+        }
+        finally
+        {
+            isExporting = false;
+        }
+    }
 
     private static (long N, long Steps)? TryParseCollatz(string? raw)
     {

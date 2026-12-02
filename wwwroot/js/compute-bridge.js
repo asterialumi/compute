@@ -134,6 +134,18 @@
             } catch (err) {
                 return JSON.stringify({ error: err instanceof Error ? err.message : String(err) });
             }
+        },
+
+        downloadTextFile: function (filename, mimeType, content) {
+            const blob = new Blob([content], { type: mimeType || "text/plain;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const anchor = document.createElement("a");
+            anchor.href = url;
+            anchor.download = filename;
+            document.body.appendChild(anchor);
+            anchor.click();
+            document.body.removeChild(anchor);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
         }
     };
 })();
