@@ -64,6 +64,20 @@ Searches a nonce range for the first value where `SHA-256("{seed}:{nonce}")` sta
 
 ---
 
+## Inspect Page & Result Export
+
+The Job Details (Inspect) page presents job progress results-first:
+
+* **Results-First Layout**: Title and actions, metadata strip, the **Result** panel (with a large monospace headline, type-specific supporting context, `PARTIAL` / `FINAL` badge, and compact volunteer/elapsed/chunk counters), **Chunk Field**, and **Work Units Telemetry**.
+* **Chunk Field Cells**: Up to 48 chunks render as larger cells displaying both the chunk index and per-chunk result (`count_primes` count, `collatz_longest` steps, `hash_search` `match` or `—`). Above 48 chunks, cells switch to compact index-only tiles with results in tooltips and the Chunk Inspector.
+* **Visibility-Aware Live Polling**: Polls every 5 seconds while the browser tab is visible, pauses when hidden, refreshes immediately on return, and highlights changed cells and totals (`Live · updated Ns ago`).
+* **Export**: Available for both partial (**Export partial**) and completed (**Export**) jobs in `json`, `csv`, or `plaintext` (`compute-job-{id}-{job_type}.{ext}`), defaulting to the job's output format (`binary` falls back to `json`).
+  * `json`: `{ job, result: { status, ... }, stats, chunks: [...] }`
+  * `csv`: per-chunk rows (`chunk_index,input_slice,status,volunteer_label,completed_at,result_data`) plus a final `TOTAL` row
+  * `plaintext`: summary header followed by per-chunk lines
+
+---
+
 ## Design: Fireflies (Restrained & Data-Driven)
 
 The "Firefly" motif represents every volunteer browser tab as a small light illuminating a dark computational field:
