@@ -179,6 +179,7 @@
                             {
                                 @if (!job.ArchivedAt.HasValue)
                                 {
+                                    @* Archive guard: active in_progress jobs cannot be archived until idle or completed. *@
                                     var isActiveInProgress = job.DisplayStatus == "in_progress";
                                     var archiveBlockedReason = "Cannot archive while actively in progress";
                                     <button type="button"

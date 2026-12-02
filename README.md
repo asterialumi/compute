@@ -19,9 +19,9 @@ Built for the **Application Development** course milestone at Cebu Institute of 
 
 1. **Supabase is a shared bulletin board.** It stores jobs, work chunks, and results, and never performs the math itself.
 2. **Posting a job splits the range.** When a poster submits a job, the range (`start..end`) is divided into contiguous decimal slices (`work_chunks.input_slice`) and inserted in a single batch.
-3. **Volunteers compute in Web Workers.** On the **Donate a Tab** page, clicking **Start donating** starts an auto-loop: the tab claims one `pending` chunk at a time using a conditional database update, runs the built-in algorithm inside `wwwroot/js/compute-worker.js` so the UI never freezes, submits the result, and claims the next chunk.
-4. **Race safety & stale recovery.** If two tabs try to claim the same chunk simultaneously, only one conditional update succeeds; the other retries. If a tab closes mid-chunk, any `running` chunk with `claimed_at` older than 2 minutes can be reclaimed by another volunteer.
-5. **Combining results.** The Job Details page loads all chunks in one query and combines completed results in C# (showing `PARTIAL` while running and `FINAL` once all chunks are `done`).
+3. **Volunteers compute in Web Workers.** On the **Donate a Tab** page, clicking **Start donating** starts an auto-loop: the tab claims one `pending` chunk at a time from an active (non-archived, non-deleted) job using a conditional database update, runs the built-in algorithm inside `wwwroot/js/compute-worker.js` so the UI never freezes, submits the result, and claims the next chunk.
+4. **Race safety, Stop-release & stale recovery.** If two tabs try to claim the same chunk simultaneously, only one conditional update succeeds; the other retries. Pressing **Stop** (or navigating away from Donate) terminates the worker and releases the running chunk back to `pending`; if a tab closes abruptly, any `running` chunk with `claimed_at` older than 2 minutes can be reclaimed by another volunteer.
+5. **Combining results.** The Job Details page loads the job header from `job_overview` and all chunks in one query, then combines completed results in C# (showing `PARTIAL` while running and `FINAL` once all chunks are `done`).
 
 ---
 
@@ -92,10 +92,20 @@ The "Firefly" motif represents every volunteer browser tab as a small light illu
 
 ---
 
-## Storage Pattern Rationale: Soft Delete on `jobs`
+## Behaviors
 
-> **Storage Pattern Rationale (3–5 sentences):**
-> We chose the Soft Delete storage pattern for the `jobs` table using the `deleted_at` timestamp column. In distributed volunteer computing, jobs represent shared computational history and reference multiple work chunks processed across different user sessions. Hard deleting a job would cascade or orphan volunteer execution logs, breaking auditability and preventing volunteers from inspecting completed work. By marking records with `deleted_at`, the application cleanly excludes cancelled or archived jobs from active query results while preserving historical telemetry, chunk results, and integrity without data loss.
+* **Idle status (`display_status = 'idle'`)**: Stored statuses in `jobs` remain `open`, `in_progress`, and `completed`. The `public.job_overview` view derives `idle` when an `in_progress` job has had no chunk claim or completion activity for 300 seconds (5 minutes). Idle jobs stay claimable by volunteers and display a dim badge plus an inactivity note on Inspect.
+* **Archive & Delete lifecycle**: Archiving (`archived_at`) moves a job from **Active** to the **Archived** tab and stops volunteers from claiming new chunks, while keeping results readable and exportable for everyone. Owners can archive `open`, `idle`, or `completed` jobs, but active `in_progress` jobs are blocked (re-checked against a fresh `job_overview` row right before updating). From **Archived**, owners can **Restore** (clearing `archived_at`, stamping `restored_at`, keeping the stored status, and resetting retention clocks) or **Delete** (soft delete via `deleted_at`, hiding the job in the app while keeping rows in PostgreSQL).
+* **Stop releases the running chunk**: Clicking **Stop** on the Donate page terminates the Web Worker and conditionally resets the claimed chunk back to `pending` (`volunteer_label` and `claimed_at` cleared). Navigating away from Donate inside the app runs the same best-effort release; closing the browser tab falls back to the 2-minute stale-claim rule.
+* **Automatic retention (`003b`)**: Completed jobs auto-archive after **14 days**, unfinished inactive jobs auto-archive after **7 days**, and archived jobs soft-delete after **30 days** (restoring restarts the clocks). The `run_job_retention` function and hourly `pg_cron` schedule live only in [database/migrations/003b_retention_function_and_schedule.sql](database/migrations/003b_retention_function_and_schedule.sql), not in [database/schema.sql](database/schema.sql).
+* **Cosmetic ownership**: New jobs stamp `owner_label` with the browser's `localStorage` volunteer ID (`vol-xxxx`). Only the matching browser sees Archive, Restore, and Delete buttons; older jobs without an owner have no management controls.
+
+---
+
+## Storage Pattern Rationale: Archive & Soft Delete on `jobs`
+
+> **Storage Pattern Rationale (4 sentences):**
+> We pair an **Archive** stage (`archived_at`) with **Soft Delete** (`deleted_at`) on `jobs` rather than hard-deleting records. Because distributed jobs split into shared `work_chunks` across many volunteer sessions, hard deletion would orphan or destroy execution telemetry and break auditability. Archiving via `archived_at` moves completed or inactive jobs out of the active queue and stops new claims while keeping results readable, exportable, and restorable. Soft deleting via `deleted_at` (allowed only from Archived or after 30 days of retention) hides obsolete jobs from the app completely while preserving historical data and foreign-key integrity in PostgreSQL.
 
 ---
 
@@ -104,12 +114,12 @@ The "Firefly" motif represents every volunteer browser tab as a small light illu
 This project strictly adheres to the 3 fast database habits:
 
 1. **Habit 1 · Find Rows Quickly with Indexes**:
-   * Indexes defined in [database/schema.sql](database/schema.sql) on `jobs(status)`, `jobs(deleted_at)`, and `work_chunks(job_id)`.
+   * Indexes defined in [database/schema.sql](database/schema.sql) on `jobs(status)`, `jobs(deleted_at)`, `jobs(archived_at)`, `jobs(owner_label)`, `jobs(created_at desc)`, `work_chunks(job_id)`, and `work_chunks(job_id, status)`.
 2. **Habit 2 · Fetch Only What You Need**:
-   * Filter in the database with `.Where(j => j.DeletedAt == null)` before `.Get()`, ensuring deleted rows never travel over the network.
-   * Paginated queries using `.Range(0, 29)` to avoid unbounded payloads.
+   * Filter in the database with `.Where(j => j.DeletedAt == null && j.ArchivedAt == null)` (or `ArchivedAt != null` on Archived) before `.Get()`, ensuring hidden rows never travel over the network.
+   * Paginated queries using `.Range(0, 29)` on the dashboard and `.Range(0, 499)` on Inspect to avoid unbounded payloads.
 3. **Habit 3 · One Request, Not Many (No N+1 Queries)**:
-   * Chunks for all displayed jobs are fetched in a single batch query (`job_id in (...)`) and grouped in memory, eliminating per-card loops.
+   * The dashboard queries `public.job_overview` directly so chunk counts, activity timestamps, and `display_status` arrive in a single request instead of per-card chunk queries.
 
 ---
 
@@ -118,9 +128,10 @@ This project strictly adheres to the 3 fast database habits:
 **Requires .NET 8 SDK.**
 
 ### 1. Database Setup (Supabase)
-1. Run [database/schema.sql](database/schema.sql) in the Supabase SQL Editor for a fresh database.
-2. If upgrading from the class milestone schema, run [database/migrations/002_job_type_params_and_claimed_at.sql](database/migrations/002_job_type_params_and_claimed_at.sql).
+1. Run [database/schema.sql](database/schema.sql) in the Supabase SQL Editor for a fresh database (tables, indexes, RLS policies, and `job_overview` view).
+2. If upgrading from an earlier schema, run migrations in order: [002_job_type_params_and_claimed_at.sql](database/migrations/002_job_type_params_and_claimed_at.sql), [003_archive_ownership_and_overview.sql](database/migrations/003_archive_ownership_and_overview.sql), and [003b_retention_function_and_schedule.sql](database/migrations/003b_retention_function_and_schedule.sql).
 3. Put your Supabase project URL and publishable key (`sb_publishable_...`) in `wwwroot/appsettings.json`.
+   > Note: the `run_job_retention` function and its hourly `pg_cron` schedule live only in `003b_retention_function_and_schedule.sql` (enable the `pg_cron` extension in Supabase before running it).
 
 ### 2. Build Styles with Tailwind CLI
 ```powershell
@@ -176,6 +187,7 @@ Post a job with seed `compute`, prefix `0000`, and a nonce range containing the 
 ## Known Limitations
 
 * **Anonymous access and open RLS**: Row Level Security policies are set to open (allow all) for class testing. A production deployment would restrict reads/writes to authenticated users.
+* **Cosmetic ownership only (not security)**: Job ownership (`owner_label`) uses the browser's `localStorage` volunteer ID (`vol-xxxx`). Because the publishable anon key and open RLS allow anyone to call the Supabase API directly, and clearing browser storage or switching browsers changes the ID, ownership is strictly a UI convenience rather than access control.
 * **No result verification except hash re-hash**: For `count_primes` and `collatz_longest`, chunk results are accepted as submitted — there is no cross-volunteer redundancy or cryptographic proof. Only `hash_search` performs a main-thread re-verification step.
 * **Time-based stale chunk release**: Stale chunks are reclaimed after a fixed 2-minute timeout. If a volunteer tab is merely slow (not closed), it may lose its claim and have its result rejected on submit (the conditional `WHERE volunteer_label = mine` guard prevents duplicate writes).
 * **Fixed built-in job types only**: Only `count_primes`, `collatz_longest`, and `hash_search` are supported. Arbitrary user-uploaded programs are out of scope (security risk).
@@ -186,7 +198,7 @@ Post a job with seed `compute`, prefix `0000`, and a nonce range containing the 
 ## Milestone Submission Checklist
 
 - [x] `database/schema.sql` saved in the repository with table definitions, indexes, grants, and RLS policies.
-- [x] CRUD operations verified: Create job, Read jobs & chunks, Update chunk status & results, Soft Delete jobs.
+- [x] CRUD operations verified: Create job, Read jobs & chunks, Update chunk status & results, Archive, Restore, and Soft Delete jobs.
 - [x] Fast habits implemented (filtering in database, capped ranges, no N+1 query loops).
 - [x] Double-click protection enabled (`disabled="@isSaving"` / `disabled="@isClaiming"`).
 - [x] Storage pattern explanation (3–5 sentences) included in README.

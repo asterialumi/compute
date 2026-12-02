@@ -57,6 +57,7 @@
                 {
                     @if (!jobOverview.ArchivedAt.HasValue)
                     {
+                        @* Archive guard: active in_progress jobs cannot be archived until idle or completed. *@
                         var isActiveInProgress = jobOverview.DisplayStatus == "in_progress";
                         var archiveBlockedReason = "Cannot archive while actively in progress";
                         <div class="flex flex-col items-end gap-1">
