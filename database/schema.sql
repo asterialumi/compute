@@ -4,10 +4,14 @@ create table public.jobs (
   job_type text not null default 'count_primes',
   job_params text,
   input_range text not null,
-  max_file_size_mb numeric(10, 2) not null default 10 check (max_file_size_mb > 0),
+  max_file_size_mb numeric(10, 2) check (max_file_size_mb > 0),
   output_format text not null default 'json',
   status text not null default 'open', -- 'open', 'in_progress', 'completed'
   deleted_at timestamptz,               -- soft delete pattern
+  archived_at timestamptz,              -- archive lifecycle (Archived view)
+  owner_label text,                     -- cosmetic volunteer id (vol-xxxx) of poster
+  completed_at timestamptz,             -- set when the last chunk finishes
+  restored_at timestamptz,              -- set when an owner restores an archived job
   created_at timestamptz not null default now()
 );
 
@@ -27,7 +31,43 @@ create table public.work_chunks (
 -- Habit 1: indexes on columns used for filtering/lookups
 create index idx_jobs_status on public.jobs (status);
 create index idx_jobs_deleted_at on public.jobs (deleted_at);
+create index idx_jobs_archived_at on public.jobs (archived_at);
+create index idx_jobs_owner_label on public.jobs (owner_label);
+create index idx_jobs_created_at on public.jobs (created_at desc);
 create index idx_work_chunks_job_id on public.work_chunks (job_id);
+create index idx_work_chunks_job_status on public.work_chunks (job_id, status);
+
+-- Derived activity & status view (idle = in_progress with no chunk activity for 300s)
+create view public.job_overview
+with (security_invoker = true)
+as
+select
+  j.*,
+  a.total_chunks,
+  a.done_chunks,
+  a.running_chunks,
+  a.pending_chunks,
+  coalesce(a.last_chunk_activity, j.created_at) as last_activity_at,
+  extract(epoch from (now() - coalesce(a.last_chunk_activity, j.created_at)))::int as idle_seconds,
+  case
+    when j.status = 'in_progress'
+     and coalesce(a.last_chunk_activity, j.created_at) < now() - interval '300 seconds'
+    then 'idle'
+    else j.status
+  end as display_status
+from public.jobs j
+left join lateral (
+  select
+    count(*)::int                                        as total_chunks,
+    (count(*) filter (where c.status = 'done'))::int     as done_chunks,
+    (count(*) filter (where c.status = 'running'))::int  as running_chunks,
+    (count(*) filter (where c.status = 'pending'))::int  as pending_chunks,
+    greatest(max(c.claimed_at), max(c.completed_at))     as last_chunk_activity
+  from public.work_chunks c
+  where c.job_id = j.id
+) a on true;
+
+grant select on public.job_overview to anon, authenticated;
 
 -- Lock 1: table grants for browser anon role (class setup)
 grant select, insert, update, delete on public.jobs to anon;

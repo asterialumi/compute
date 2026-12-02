@@ -22,7 +22,7 @@ public class Job : BaseModel
     public string InputRange { get; set; } = "";
 
     [Column("max_file_size_mb")]
-    public decimal MaxFileSizeMb { get; set; } = 10;
+    public decimal? MaxFileSizeMb { get; set; }
 
     [Column("output_format")]
     public string OutputFormat { get; set; } = "json";
@@ -32,6 +32,18 @@ public class Job : BaseModel
 
     [Column("deleted_at")]
     public DateTime? DeletedAt { get; set; }
+
+    [Column("archived_at")]
+    public DateTime? ArchivedAt { get; set; }
+
+    [Column("owner_label")]
+    public string? OwnerLabel { get; set; }
+
+    [Column("completed_at")]
+    public DateTime? CompletedAt { get; set; }
+
+    [Column("restored_at")]
+    public DateTime? RestoredAt { get; set; }
 
     [Column("created_at")]
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
