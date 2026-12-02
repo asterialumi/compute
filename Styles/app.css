@@ -46,3 +46,61 @@
     opacity: 0.9;
   }
 }
+
+@keyframes chunk-flash {
+  0% {
+    opacity: 0.45;
+    transform: scale(0.95);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes result-crossfade {
+  0% {
+    opacity: 0.25;
+    transform: translateY(3px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes live-blink {
+  0% {
+    opacity: 1;
+    transform: scale(1.4);
+  }
+  100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chunk-changed {
+    animation: chunk-flash 480ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+  }
+
+  .result-crossfade {
+    animation: result-crossfade 320ms ease-out 1;
+  }
+
+  .live-blink {
+    animation: live-blink 500ms ease-out 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chunk-changed {
+    outline: 2px solid var(--firefly-amber);
+    outline-offset: 1px;
+  }
+}

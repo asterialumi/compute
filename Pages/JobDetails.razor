@@ -11,10 +11,15 @@
     <!-- Breadcrumb & Actions -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b border-[#222d3b]">
         <div class="space-y-1">
-            <div class="flex items-center space-x-2 text-xs font-mono text-[#8b9bb4]">
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-mono text-[#8b9bb4]">
                 <a href="jobs" class="hover:text-[#e6edf3] transition-colors">← Jobs</a>
                 <span>/</span>
                 <span>Job #@Id</span>
+                @if (!isLoading && job != null)
+                {
+                    <span>·</span>
+                    <LiveRefreshBadge LastUpdatedUtc="lastUpdatedAt" RefreshSequence="refreshSequence" />
+                }
             </div>
             @if (job != null)
             {
@@ -117,8 +122,8 @@
                 <div class="flex items-center space-x-4 font-mono text-xs">
                     <div class="flex items-center space-x-2 bg-[#0b0f14] px-3 py-1.5 rounded border border-[#222d3b]">
                         <span class="text-[#8b9bb4]">COMPLETED:</span>
-                        <span class="text-[#e6edf3] font-semibold">@completedCount / @chunks.Count</span>
-                        <span class="text-[#e5b83a]">(@completionPercentage%)</span>
+                        <span class="text-[#e6edf3] font-semibold tabular-nums"><span @ref="fieldCompletedRef">@completedCount</span> / <span @ref="fieldTotalRef">@chunks.Count</span></span>
+                        <span class="text-[#e5b83a] tabular-nums">(@completionPercentage%)</span>
                     </div>
 
                     <div class="flex items-center space-x-2 bg-[#0b0f14] px-3 py-1.5 rounded border border-[#222d3b]">
@@ -156,12 +161,14 @@
                 @foreach (var chunk in chunks.OrderBy(c => c.ChunkIndex))
                 {
                     var isSelected = selectedChunk?.Id == chunk.Id;
+                    var isChanged = recentlyChangedChunkIds.Contains(chunk.Id);
                     var cellClasses = chunk.Status switch
                     {
                         "done" => "bg-[#e5b83a] text-[#0b0f14] border-[#e5b83a]",
                         "running" => "bg-[#e5b83a]/80 text-[#0b0f14] border-[#e5b83a] firefly-running",
                         _ => "bg-[#17202a] text-[#8b9bb4] border-[#2d3b4e] hover:border-[#8b9bb4]"
                     };
+                    var changedClass = isChanged ? "chunk-changed" : "";
                     var cellValue = GetChunkCellValue(job.JobType, chunk);
                     var tooltip = BuildChunkTooltip(chunk, cellValue);
 
@@ -172,7 +179,7 @@
                                 @onclick="() => selectedChunk = chunk"
                                 title="@tooltip"
                                 aria-label="@tooltip"
-                                class="h-14 w-full rounded-md border px-2.5 py-1.5 flex flex-col items-start justify-between font-mono text-left transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#e5b83a] @cellClasses @(isSelected ? "ring-2 ring-white ring-offset-2 ring-offset-[#0b0f14]" : "")">
+                                class="h-14 w-full rounded-md border px-2.5 py-1.5 flex flex-col items-start justify-between font-mono text-left transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#e5b83a] @cellClasses @changedClass @(isSelected ? "ring-2 ring-white ring-offset-2 ring-offset-[#0b0f14]" : "")">
                             <span class="text-[10px] leading-none opacity-75">#@chunk.ChunkIndex</span>
                             <span class="text-sm font-bold leading-tight truncate w-full tabular-nums">@cellValue</span>
                         </button>
@@ -184,7 +191,7 @@
                                 @onclick="() => selectedChunk = chunk"
                                 title="@tooltip"
                                 aria-label="@tooltip"
-                                class="h-9 w-full rounded-md border flex items-center justify-center p-1 font-mono text-[11px] font-medium transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#e5b83a] @cellClasses @(isSelected ? "ring-2 ring-white ring-offset-2 ring-offset-[#0b0f14]" : "")">
+                                class="h-9 w-full rounded-md border flex items-center justify-center p-1 font-mono text-[11px] font-medium transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#e5b83a] @cellClasses @changedClass @(isSelected ? "ring-2 ring-white ring-offset-2 ring-offset-[#0b0f14]" : "")">
                             <span>#@chunk.ChunkIndex</span>
                         </button>
                     }
@@ -271,6 +278,16 @@
     private string? errorMessage;
     private ResultVerification? verifyResult;
     private long? lastVerifiedNonce;
+    private bool hasLoadedOnce = false;
+    private Dictionary<long, string> previousChunkSnapshot = new();
+    private HashSet<long> recentlyChangedChunkIds = new();
+    private CancellationTokenSource? flashClearCts;
+    private DateTimeOffset lastUpdatedAt = DateTimeOffset.UtcNow;
+    private int refreshSequence = 0;
+    private ElementReference fieldCompletedRef;
+    private ElementReference fieldTotalRef;
+    private int? lastAnimatedCompleted;
+    private int? lastAnimatedTotal;
 
     private int completedCount => chunks.Count(c => c.Status == "done");
     private int completionPercentage => chunks.Count > 0 ? (int)Math.Round((double)completedCount / chunks.Count * 100) : 0;
@@ -315,6 +332,30 @@
                     .Get();
 
                 chunks = chunkRes.Models;
+
+                var currentSnapshot = chunks.ToDictionary(c => c.Id, c => $"{c.Status}|{c.ResultData}");
+                if (hasLoadedOnce)
+                {
+                    var changed = new HashSet<long>();
+                    foreach (var kvp in currentSnapshot)
+                    {
+                        if (!previousChunkSnapshot.TryGetValue(kvp.Key, out var prev) || prev != kvp.Value)
+                        {
+                            changed.Add(kvp.Key);
+                        }
+                    }
+
+                    if (changed.Count > 0)
+                    {
+                        recentlyChangedChunkIds = changed;
+                        ScheduleFlashClear();
+                    }
+                }
+
+                previousChunkSnapshot = currentSnapshot;
+                hasLoadedOnce = true;
+                lastUpdatedAt = DateTimeOffset.UtcNow;
+                refreshSequence++;
 
                 if (selectedChunk != null)
                 {
@@ -370,8 +411,57 @@
         }
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (job == null) return;
+
+        if (lastAnimatedCompleted != completedCount)
+        {
+            lastAnimatedCompleted = completedCount;
+            try
+            {
+                await JS.InvokeVoidAsync("computeBridge.animateNumber", fieldCompletedRef, completedCount, "", "", 420);
+            }
+            catch { }
+        }
+
+        if (lastAnimatedTotal != chunks.Count)
+        {
+            lastAnimatedTotal = chunks.Count;
+            try
+            {
+                await JS.InvokeVoidAsync("computeBridge.animateNumber", fieldTotalRef, chunks.Count, "", "", 420);
+            }
+            catch { }
+        }
+    }
+
+    private void ScheduleFlashClear()
+    {
+        flashClearCts?.Cancel();
+        flashClearCts?.Dispose();
+        flashClearCts = new CancellationTokenSource();
+        var token = flashClearCts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(650, token);
+                await InvokeAsync(() =>
+                {
+                    recentlyChangedChunkIds.Clear();
+                    StateHasChanged();
+                });
+            }
+            catch (OperationCanceledException) { }
+        });
+    }
+
     public ValueTask DisposeAsync()
     {
+        flashClearCts?.Cancel();
+        flashClearCts?.Dispose();
         return Poller.DisposeAsync();
     }
 

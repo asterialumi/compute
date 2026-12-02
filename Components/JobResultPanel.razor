@@ -56,13 +56,15 @@
                 </div>
                 @if (hasCount)
                 {
-                    <div class="font-mono text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight tabular-nums @headlineColor">
+                    <div @ref="primeHeadlineRef"
+                         class="font-mono text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight tabular-nums @headlineColor">
                         @primeCount.ToString("N0", CultureInfo.InvariantCulture)
                     </div>
                 }
                 else
                 {
-                    <div class="font-mono text-2xl sm:text-3xl font-semibold text-[#8b9bb4]">
+                    <div @key="@Combined.SummaryText"
+                         class="font-mono text-2xl sm:text-3xl font-semibold text-[#8b9bb4] @(hasRenderedOnce ? "result-crossfade" : "")">
                         @Combined.SummaryText
                     </div>
                 }
@@ -84,7 +86,9 @@
                 </div>
                 @if (parsed.HasValue)
                 {
-                    <div class="font-mono text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight tabular-nums @headlineColor">
+                    var headlineKey = $"{parsed.Value.N}:{parsed.Value.Steps}";
+                    <div @key="@headlineKey"
+                         class="font-mono text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight tabular-nums @headlineColor @(hasRenderedOnce ? "result-crossfade" : "")">
                         n = @parsed.Value.N.ToString("N0", CultureInfo.InvariantCulture)
                     </div>
                     <p class="text-sm text-[#8b9bb4] font-mono">
@@ -93,7 +97,8 @@
                 }
                 else
                 {
-                    <div class="font-mono text-2xl sm:text-3xl font-semibold text-[#8b9bb4]">
+                    <div @key="@Combined.SummaryText"
+                         class="font-mono text-2xl sm:text-3xl font-semibold text-[#8b9bb4] @(hasRenderedOnce ? "result-crossfade" : "")">
                         @Combined.SummaryText
                     </div>
                     <p class="text-sm text-[#8b9bb4] font-mono">
@@ -113,7 +118,8 @@
                 </div>
                 @if (Combined.VerificationNonce.HasValue)
                 {
-                    <div class="font-mono text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight tabular-nums @headlineColor">
+                    <div @key="@Combined.VerificationNonce.Value"
+                         class="font-mono text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight tabular-nums @headlineColor @(hasRenderedOnce ? "result-crossfade" : "")">
                         @Combined.VerificationNonce.Value.ToString("N0", CultureInfo.InvariantCulture)
                     </div>
                     <div class="flex flex-wrap items-center gap-2.5 text-sm font-mono text-[#8b9bb4]">
@@ -146,7 +152,8 @@
                 }
                 else
                 {
-                    <div class="font-mono text-2xl sm:text-3xl font-semibold text-[#8b9bb4]">
+                    <div @key="@Combined.SummaryText"
+                         class="font-mono text-2xl sm:text-3xl font-semibold text-[#8b9bb4] @(hasRenderedOnce ? "result-crossfade" : "")">
                         @Combined.SummaryText
                     </div>
                     <p class="text-sm text-[#8b9bb4] font-mono">
@@ -162,7 +169,8 @@
                 <div class="text-[11px] font-mono uppercase tracking-widest text-[#8b9bb4]">
                     @Job.JobType
                 </div>
-                <div class="font-mono text-4xl sm:text-5xl font-bold tracking-tight @headlineColor">
+                <div @key="@Combined.SummaryText"
+                     class="font-mono text-4xl sm:text-5xl font-bold tracking-tight @headlineColor @(hasRenderedOnce ? "result-crossfade" : "")">
                     @Combined.SummaryText
                 </div>
             </div>
@@ -172,15 +180,15 @@
     <div class="flex flex-wrap items-center gap-x-6 gap-y-2 pt-3 border-t border-[#222d3b] font-mono text-xs text-[#8b9bb4]">
         <div>
             <span>Volunteers:</span>
-            <span class="text-[#e6edf3] ml-1">@Combined.DistinctVolunteers</span>
+            <span class="text-[#e6edf3] ml-1 tabular-nums">@Combined.DistinctVolunteers</span>
         </div>
         <div>
             <span>Elapsed:</span>
-            <span class="text-[#e6edf3] ml-1">@FormatElapsed(Combined.TotalElapsed)</span>
+            <span class="text-[#e6edf3] ml-1 tabular-nums">@FormatElapsed(Combined.TotalElapsed)</span>
         </div>
         <div>
             <span>Chunks done:</span>
-            <span class="text-[#e6edf3] ml-1">@CompletedCount / @Chunks.Count (@CompletionPercentage%)</span>
+            <span class="text-[#e6edf3] ml-1 tabular-nums"><span @ref="completedCountRef">@CompletedCount</span> / <span @ref="totalCountRef">@Chunks.Count</span> (@CompletionPercentage%)</span>
         </div>
     </div>
 </section>
@@ -207,6 +215,13 @@
     private string selectedFormat = "json";
     private long? initializedJobId;
     private bool isExporting = false;
+    private bool hasRenderedOnce = false;
+    private ElementReference primeHeadlineRef;
+    private ElementReference completedCountRef;
+    private ElementReference totalCountRef;
+    private long? lastAnimatedPrimeCount;
+    private int? lastAnimatedCompletedCount;
+    private int? lastAnimatedTotalCount;
 
     protected override void OnParametersSet()
     {
@@ -214,6 +229,47 @@
         {
             initializedJobId = Job.Id;
             selectedFormat = ResultExporter.NormalizeFormat(Job.OutputFormat);
+            lastAnimatedPrimeCount = null;
+            lastAnimatedCompletedCount = null;
+            lastAnimatedTotalCount = null;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        hasRenderedOnce = true;
+
+        if (Job.JobType == "count_primes" &&
+            Combined.HasResult &&
+            long.TryParse(Combined.RawValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var primeCount) &&
+            lastAnimatedPrimeCount != primeCount)
+        {
+            lastAnimatedPrimeCount = primeCount;
+            try
+            {
+                await JS.InvokeVoidAsync("computeBridge.animateNumber", primeHeadlineRef, primeCount, "", "", 480);
+            }
+            catch { }
+        }
+
+        if (lastAnimatedCompletedCount != CompletedCount)
+        {
+            lastAnimatedCompletedCount = CompletedCount;
+            try
+            {
+                await JS.InvokeVoidAsync("computeBridge.animateNumber", completedCountRef, CompletedCount, "", "", 420);
+            }
+            catch { }
+        }
+
+        if (lastAnimatedTotalCount != Chunks.Count)
+        {
+            lastAnimatedTotalCount = Chunks.Count;
+            try
+            {
+                await JS.InvokeVoidAsync("computeBridge.animateNumber", totalCountRef, Chunks.Count, "", "", 420);
+            }
+            catch { }
         }
     }
 

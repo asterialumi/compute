@@ -146,6 +146,48 @@
             anchor.click();
             document.body.removeChild(anchor);
             setTimeout(() => URL.revokeObjectURL(url), 1000);
+        },
+
+        animateNumber: function (element, targetValue, prefix, suffix, durationMs) {
+            if (!element) return;
+            const pfx = prefix || "";
+            const sfx = suffix || "";
+            const target = Number(targetValue);
+            if (!Number.isFinite(target)) return;
+
+            const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            const prevRaw = element.dataset.animVal;
+            const start = prevRaw !== undefined ? Number(prevRaw) : target;
+
+            if (reduced || !Number.isFinite(start) || start === target) {
+                element.textContent = pfx + target.toLocaleString("en-US") + sfx;
+                element.dataset.animVal = String(target);
+                return;
+            }
+
+            if (element._animRaf) {
+                cancelAnimationFrame(element._animRaf);
+                element._animRaf = null;
+            }
+
+            const duration = Math.min(Math.max(durationMs || 450, 120), 580);
+            const startTime = performance.now();
+
+            const step = (now) => {
+                const t = Math.min(1, (now - startTime) / duration);
+                const eased = 1 - Math.pow(1 - t, 3);
+                const current = Math.round(start + (target - start) * eased);
+                element.textContent = pfx + current.toLocaleString("en-US") + sfx;
+                if (t < 1) {
+                    element._animRaf = requestAnimationFrame(step);
+                } else {
+                    element._animRaf = null;
+                    element.textContent = pfx + target.toLocaleString("en-US") + sfx;
+                    element.dataset.animVal = String(target);
+                }
+            };
+
+            element._animRaf = requestAnimationFrame(step);
         }
     };
 })();

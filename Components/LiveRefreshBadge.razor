@@ -1,0 +1,50 @@
+@implements IDisposable
+
+<span class="inline-flex items-center space-x-1.5 text-xs font-mono text-[#8b9bb4]">
+    <span @key="RefreshSequence"
+          class="inline-block h-1.5 w-1.5 rounded-full bg-[#e5b83a] live-blink"
+          aria-hidden="true"></span>
+    <span>Live · updated @FormatAge()</span>
+</span>
+
+@code {
+    [Parameter]
+    public DateTimeOffset LastUpdatedUtc { get; set; } = DateTimeOffset.UtcNow;
+
+    [Parameter]
+    public int RefreshSequence { get; set; }
+
+    private PeriodicTimer? _timer;
+    private readonly CancellationTokenSource _cts = new();
+
+    protected override void OnInitialized()
+    {
+        _timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        _ = RunTickLoopAsync(_timer, _cts.Token);
+    }
+
+    private async Task RunTickLoopAsync(PeriodicTimer timer, CancellationToken token)
+    {
+        try
+        {
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private string FormatAge()
+    {
+        var seconds = Math.Max(0, (int)(DateTimeOffset.UtcNow - LastUpdatedUtc).TotalSeconds);
+        return seconds == 0 ? "just now" : $"{seconds}s ago";
+    }
+
+    public void Dispose()
+    {
+        _cts.Cancel();
+        _timer?.Dispose();
+        _cts.Dispose();
+    }
+}
