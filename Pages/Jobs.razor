@@ -5,6 +5,7 @@
 @inject Supabase.Client Db
 @inject NavigationManager Nav
 @inject VolunteerIdentityService IdentityService
+@inject JobLifecycleService LifecycleService
 
 <div class="space-y-8">
     <!-- Header Section -->
@@ -21,12 +22,19 @@
         </div>
     </div>
 
-    <!-- Feedback Banner if Error -->
+    <!-- Feedback Banners -->
     @if (!string.IsNullOrEmpty(errorMessage))
     {
         <div class="p-4 rounded-md border border-red-500/30 bg-red-950/30 text-red-300 text-sm flex items-center justify-between">
             <span>@errorMessage</span>
-            <button @onclick="() => errorMessage = null" class="text-red-400 hover:text-red-200">✕</button>
+            <button type="button" @onclick="() => errorMessage = null" aria-label="Dismiss error" class="text-red-400 hover:text-red-200">✕</button>
+        </div>
+    }
+    @if (!string.IsNullOrEmpty(statusMessage))
+    {
+        <div class="p-4 rounded-md border border-[#222d3b] bg-[#11171e] text-[#e6edf3] text-sm flex items-center justify-between">
+            <span>@statusMessage</span>
+            <button type="button" @onclick="() => statusMessage = null" aria-label="Dismiss notice" class="text-[#8b9bb4] hover:text-[#e6edf3]">✕</button>
         </div>
     }
 
@@ -152,13 +160,13 @@
                         </div>
                     </div>
 
-                    <div class="mt-4 pt-3 border-t border-[#222d3b] flex items-center justify-between text-xs">
+                    <div class="mt-4 pt-3 border-t border-[#222d3b] flex flex-wrap items-center justify-between gap-2 text-xs">
                         <span class="font-mono text-[#8b9bb4]">
                             @(job.ArchivedAt.HasValue
                                 ? $"Archived {job.ArchivedAt.Value.ToLocalTime():g}"
                                 : $"Created {job.CreatedAt.ToLocalTime():g}")
                         </span>
-                        <div class="flex items-center space-x-3">
+                        <div class="flex flex-wrap items-center gap-3">
                             @if (!job.ArchivedAt.HasValue)
                             {
                                 <a href="volunteer?jobId=@job.Id" class="text-[#e5b83a] hover:underline font-medium">
@@ -168,13 +176,40 @@
                             <a href="jobs/@job.Id" class="text-[#e6edf3] hover:underline">
                                 Inspect field
                             </a>
-                            @if (!job.ArchivedAt.HasValue)
+                            @if (IsOwner(job))
                             {
-                                <button @onclick="() => SoftDeleteJob(job.Id)"
-                                        disabled="@deletingJobIds.Contains(job.Id)"
-                                        class="text-red-400 hover:text-red-300 disabled:opacity-40 transition-opacity ml-2">
-                                    @(deletingJobIds.Contains(job.Id) ? "Archiving..." : "Archive (Soft delete)")
-                                </button>
+                                @if (!job.ArchivedAt.HasValue)
+                                {
+                                    var isActiveInProgress = job.DisplayStatus == "in_progress";
+                                    var archiveBlockedReason = "Cannot archive while actively in progress";
+                                    <button type="button"
+                                            @onclick="() => PromptAction(job, LifecycleAction.Archive)"
+                                            disabled="@(isMutating || isActiveInProgress)"
+                                            title="@(isActiveInProgress ? archiveBlockedReason : "Move job to Archived")"
+                                            aria-label="@(isActiveInProgress ? $"Archive disabled: {archiveBlockedReason}" : $"Archive job {job.Id}")"
+                                            class="text-[#8b9bb4] hover:text-[#e6edf3] disabled:opacity-40 disabled:cursor-not-allowed transition-opacity">
+                                        Archive
+                                    </button>
+                                    @if (isActiveInProgress)
+                                    {
+                                        <span class="text-[11px] font-mono text-[#8b9bb4]" title="@archiveBlockedReason">(active)</span>
+                                    }
+                                }
+                                else
+                                {
+                                    <button type="button"
+                                            @onclick="() => PromptAction(job, LifecycleAction.Restore)"
+                                            disabled="@isMutating"
+                                            class="text-[#e5b83a] hover:underline disabled:opacity-40 transition-opacity">
+                                        Restore
+                                    </button>
+                                    <button type="button"
+                                            @onclick="() => PromptAction(job, LifecycleAction.Delete)"
+                                            disabled="@isMutating"
+                                            class="text-red-400 hover:text-red-300 disabled:opacity-40 transition-opacity">
+                                        Delete
+                                    </button>
+                                }
                             }
                         </div>
                     </div>
@@ -290,9 +325,25 @@
             </div>
         </div>
     }
+    <ConfirmDialog IsOpen="@(pendingActionJob != null)"
+                   Title="@GetConfirmTitle()"
+                   Message="@GetConfirmMessage()"
+                   ConfirmText="@GetConfirmButtonText()"
+                   BusyText="@GetConfirmBusyText()"
+                   IsDestructive="@(pendingAction == LifecycleAction.Delete)"
+                   IsBusy="@isMutating"
+                   OnConfirm="ConfirmLifecycleActionAsync"
+                   OnCancel="CancelPendingAction" />
 </div>
 
 @code {
+    private enum LifecycleAction
+    {
+        Archive,
+        Restore,
+        Delete
+    }
+
     private const int StripMaxDots = 40;
 
     private List<JobOverview> jobs = new();
@@ -300,8 +351,11 @@
     private bool isArchivedView = false;
     private bool isLoading = true;
     private bool isSaving = false;
-    private HashSet<long> deletingJobIds = new();
+    private bool isMutating = false;
+    private JobOverview? pendingActionJob;
+    private LifecycleAction pendingAction;
     private string? errorMessage;
+    private string? statusMessage;
 
     private bool showCreateModal = false;
     private string? modalErrorMessage;
@@ -538,27 +592,95 @@
         }
     }
 
-    private async Task SoftDeleteJob(long jobId)
+    private void PromptAction(JobOverview job, LifecycleAction action)
     {
+        pendingActionJob = job;
+        pendingAction = action;
+    }
+
+    private void CancelPendingAction()
+    {
+        if (isMutating) return;
+        pendingActionJob = null;
+    }
+
+    private string GetConfirmTitle() => pendingActionJob == null ? "" : pendingAction switch
+    {
+        LifecycleAction.Archive => $"Archive job #{pendingActionJob.Id}?",
+        LifecycleAction.Restore => $"Restore job #{pendingActionJob.Id}?",
+        LifecycleAction.Delete => $"Delete job #{pendingActionJob.Id}?",
+        _ => "Confirm action"
+    };
+
+    private string GetConfirmMessage() => pendingActionJob == null ? "" : pendingAction switch
+    {
+        LifecycleAction.Archive => $"Move \"{pendingActionJob.Title}\" to Archived? Volunteers will stop claiming chunks; existing results and export remain available.",
+        LifecycleAction.Restore => $"Restore \"{pendingActionJob.Title}\" to Active? Its stored status ({pendingActionJob.Status}) stays unchanged and retention timers reset.",
+        LifecycleAction.Delete => $"Hide \"{pendingActionJob.Title}\" from the app? This soft-deletes the job while keeping database rows intact.",
+        _ => ""
+    };
+
+    private string GetConfirmButtonText() => pendingAction switch
+    {
+        LifecycleAction.Archive => "Archive",
+        LifecycleAction.Restore => "Restore",
+        LifecycleAction.Delete => "Delete",
+        _ => "Confirm"
+    };
+
+    private string GetConfirmBusyText() => pendingAction switch
+    {
+        LifecycleAction.Archive => "Archiving...",
+        LifecycleAction.Restore => "Restoring...",
+        LifecycleAction.Delete => "Deleting...",
+        _ => "Working..."
+    };
+
+    private async Task ConfirmLifecycleActionAsync()
+    {
+        if (pendingActionJob == null || isMutating) return;
+
+        var target = pendingActionJob;
+        var action = pendingAction;
+
         try
         {
-            deletingJobIds.Add(jobId);
+            isMutating = true;
+            errorMessage = null;
+            statusMessage = null;
 
-            // Soft delete pattern: Update deleted_at timestamp with WHERE constraint
-            await Db.From<Job>()
-                .Where(j => j.Id == jobId)
-                .Set(j => j.DeletedAt!, DateTime.UtcNow)
-                .Update();
+            var owner = await IdentityService.GetVolunteerLabelAsync();
+            myVolunteerLabel = owner;
+
+            var result = action switch
+            {
+                LifecycleAction.Archive => await LifecycleService.ArchiveJobAsync(target.Id, owner),
+                LifecycleAction.Restore => await LifecycleService.RestoreJobAsync(target.Id, owner),
+                LifecycleAction.Delete => await LifecycleService.DeleteJobAsync(target.Id, owner),
+                _ => new JobLifecycleResult(false, "Unknown action.")
+            };
+
+            pendingActionJob = null;
+
+            if (result.Succeeded)
+            {
+                statusMessage = result.Message;
+            }
+            else
+            {
+                errorMessage = result.Message;
+            }
 
             await LoadJobs();
         }
         catch (Exception ex)
         {
-            errorMessage = $"Failed to archive job #{jobId}: {ex.Message}";
+            errorMessage = $"Failed to update job #{target.Id}: {ex.Message}";
+            pendingActionJob = null;
         }
         finally
         {
-            deletingJobIds.Remove(jobId);
+            isMutating = false;
         }
     }
 

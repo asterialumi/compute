@@ -1,0 +1,54 @@
+@if (IsOpen)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="confirm-dialog-title">
+        <div class="w-full max-w-md rounded-lg border border-[#222d3b] bg-[#11171e] p-6 shadow-2xl space-y-4">
+            <div class="flex items-start justify-between gap-3 border-b border-[#222d3b] pb-3">
+                <h2 id="confirm-dialog-title" class="text-base font-semibold text-[#e6edf3]">@Title</h2>
+                <button type="button"
+                        @onclick="OnCancel"
+                        disabled="@IsBusy"
+                        aria-label="Close dialog"
+                        class="text-[#8b9bb4] hover:text-[#e6edf3] disabled:opacity-40 focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/60 rounded px-1">
+                    ✕
+                </button>
+            </div>
+
+            <p class="text-sm text-[#8b9bb4]">@Message</p>
+
+            <div class="flex items-center justify-end space-x-3 pt-2 border-t border-[#222d3b]">
+                <button type="button"
+                        @onclick="OnCancel"
+                        disabled="@IsBusy"
+                        class="px-4 py-2 rounded-md border border-[#222d3b] text-sm text-[#8b9bb4] hover:text-[#e6edf3] hover:bg-[#17202a] disabled:opacity-40 focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/60">
+                    @CancelText
+                </button>
+                <button type="button"
+                        @onclick="OnConfirm"
+                        disabled="@IsBusy"
+                        class="px-4 py-2 rounded-md text-sm font-medium disabled:opacity-50 transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/60 @ConfirmButtonClasses">
+                    @(IsBusy ? BusyText : ConfirmText)
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public string Title { get; set; } = "Confirm action";
+    [Parameter] public string Message { get; set; } = "";
+    [Parameter] public string ConfirmText { get; set; } = "Confirm";
+    [Parameter] public string BusyText { get; set; } = "Working...";
+    [Parameter] public string CancelText { get; set; } = "Cancel";
+    [Parameter] public bool IsDestructive { get; set; }
+    [Parameter] public bool IsBusy { get; set; }
+    [Parameter] public EventCallback OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private string ConfirmButtonClasses => IsDestructive
+        ? "border border-red-500/40 bg-red-950/40 text-red-200 hover:bg-red-950/70"
+        : "bg-[#e5b83a] text-[#0b0f14] hover:bg-[#f0c54f]";
+}
