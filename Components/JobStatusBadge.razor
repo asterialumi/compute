@@ -1,5 +1,12 @@
-<span class="inline-flex items-center justify-center w-28 py-0.5 rounded text-xs font-mono uppercase tracking-wider text-center border @GetBadgeClasses(DisplayStatus)">
-    @DisplayStatus
+@* display_status and idle state are derived by public.job_overview (in_progress with no chunk activity for 300s). *@
+<span class="inline-flex items-center justify-center gap-1.5 w-28 py-0.5 rounded text-xs font-mono uppercase tracking-wider text-center border @GetBadgeClasses(DisplayStatus)">
+    @if (DisplayStatus == "idle")
+    {
+        <svg class="w-3 h-3 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M6 4v8M10 4v8" stroke-linecap="round" />
+        </svg>
+    }
+    <span>@DisplayStatus</span>
 </span>
 
 @code {
@@ -10,7 +17,7 @@
     {
         "completed" => "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a]",
         "in_progress" => "border-[#e5b83a]/50 bg-[#17202a] text-[#e5b83a]",
-        "idle" => "border-dashed border-[#2d3b4e] bg-[#0b0f14] text-[#8b9bb4]",
+        "idle" => "border-dashed border-[#2d3b4e] bg-[#0b0f14] text-[#8b9bb4]/80",
         _ => "border-[#222d3b] bg-[#0b0f14] text-[#8b9bb4]"
     };
 }

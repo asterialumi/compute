@@ -28,8 +28,16 @@
                     <span>@jobOverview.Title</span>
                     <JobStatusBadge DisplayStatus="@jobOverview.DisplayStatus" />
                 </h1>
-                <p class="text-xs font-mono text-[#8b9bb4]">
-                    @FormatPostedBy(jobOverview.OwnerLabel)
+                <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-mono text-[#8b9bb4]">
+                    <span>@FormatPostedBy(jobOverview.OwnerLabel)</span>
+                    @* Idle state is derived in job_overview (300s without chunk activity); idle jobs remain claimable. *@
+                    @if (jobOverview.DisplayStatus == "idle")
+                    {
+                        <span>·</span>
+                        <span title="In progress with no recent chunk activity; volunteers can still claim chunks.">
+                            No activity for @Math.Max(1, jobOverview.IdleSeconds / 60) min
+                        </span>
+                    }
                 </p>
             }
         </div>
