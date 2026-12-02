@@ -184,7 +184,7 @@
             if (activeJob == null)
             {
                 statusMessage = JobId.HasValue
-                    ? $"Job #{JobId.Value} was not found or has been archived."
+                    ? $"Job #{JobId.Value} was not found, or has been archived or deleted."
                     : "No open jobs available right now.";
                 return;
             }
@@ -210,13 +210,28 @@
                 currentChunk = await ClaimService.ClaimNextChunkAsync(activeJob.Id, volunteerLabel);
                 if (currentChunk == null)
                 {
+                    var refreshedJob = await ClaimService.GetTargetJobAsync(activeJob.Id);
+
                     if (JobId.HasValue)
                     {
-                        statusMessage = $"No claimable chunks remain for Job #{JobId.Value}.";
+                        statusMessage = refreshedJob == null
+                            ? $"Job #{JobId.Value} was archived or deleted. Stopped claiming."
+                            : $"No claimable chunks remain for Job #{JobId.Value}.";
                         break;
                     }
 
-                    // In "any open job" mode, check once after a short delay or stop cleanly.
+                    // If the current job was archived, deleted, or finished, try moving to another active job.
+                    if (refreshedJob == null || refreshedJob.Status == "completed")
+                    {
+                        activeJob = await ClaimService.GetTargetJobAsync(null);
+                        if (activeJob != null)
+                        {
+                            continue;
+                        }
+                        statusMessage = "No claimable chunks remain in any open job.";
+                        break;
+                    }
+
                     statusMessage = "No claimable chunks remain right now.";
                     break;
                 }

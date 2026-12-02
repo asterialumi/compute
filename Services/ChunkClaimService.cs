@@ -20,7 +20,7 @@ public sealed class ChunkClaimService
     }
 
     /// <summary>
-    /// Loads either the requested non-deleted job or the oldest non-deleted open/in_progress job
+    /// Loads either the requested non-archived, non-deleted job or the oldest active open/in_progress job
     /// whose type the built-in worker supports.
     /// </summary>
     public async Task<Job?> GetTargetJobAsync(long? requestedJobId)
@@ -28,7 +28,7 @@ public sealed class ChunkClaimService
         if (requestedJobId.HasValue)
         {
             var res = await _db.From<Job>()
-                .Where(j => j.Id == requestedJobId.Value && j.DeletedAt == null)
+                .Where(j => j.Id == requestedJobId.Value && j.DeletedAt == null && j.ArchivedAt == null)
                 .Range(0, 0)
                 .Get();
             var job = res.Models.FirstOrDefault();
@@ -40,7 +40,7 @@ public sealed class ChunkClaimService
 
         // Fetch a small batch of open jobs and pick the first supported one.
         var openRes = await _db.From<Job>()
-            .Where(j => j.DeletedAt == null && (j.Status == "open" || j.Status == "in_progress"))
+            .Where(j => j.DeletedAt == null && j.ArchivedAt == null && (j.Status == "open" || j.Status == "in_progress"))
             .Order(j => j.CreatedAt, Ordering.Ascending)
             .Range(0, 9)
             .Get();
@@ -50,9 +50,20 @@ public sealed class ChunkClaimService
 
     /// <summary>
     /// Atomically claims one pending chunk (or reclaims a stale running chunk) using conditional updates.
+    /// Returns null if the job was archived/deleted or no claimable chunks exist.
     /// </summary>
     public async Task<WorkChunk?> ClaimNextChunkAsync(long jobId, string volunteerLabel)
     {
+        // Guard: volunteers must never claim chunks from an archived or deleted job.
+        var jobCheck = await _db.From<Job>()
+            .Where(j => j.Id == jobId && j.DeletedAt == null && j.ArchivedAt == null)
+            .Range(0, 0)
+            .Get();
+        if (jobCheck.Models.Count == 0)
+        {
+            return null;
+        }
+
         for (int attempt = 0; attempt < MaxClaimAttempts; attempt++)
         {
             var pendingRes = await _db.From<WorkChunk>()
