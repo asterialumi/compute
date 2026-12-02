@@ -146,26 +146,52 @@
             </div>
 
             <!-- The Grid of Cells -->
-            <div class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-12 gap-2.5">
+            @{
+                var useLargeCells = chunks.Count <= LargeCellChunkLimit;
+                var gridCols = useLargeCells
+                    ? "grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-2.5"
+                    : "grid-cols-6 sm:grid-cols-8 md:grid-cols-12 gap-1.5";
+            }
+            <div class="grid @gridCols">
                 @foreach (var chunk in chunks.OrderBy(c => c.ChunkIndex))
                 {
                     var isSelected = selectedChunk?.Id == chunk.Id;
                     var cellClasses = chunk.Status switch
                     {
-                        "done" => "bg-[#e5b83a] text-[#0b0f14] border-[#e5b83a] font-semibold",
-                        "running" => "bg-[#e5b83a]/80 text-[#0b0f14] border-[#e5b83a] firefly-running font-medium",
+                        "done" => "bg-[#e5b83a] text-[#0b0f14] border-[#e5b83a]",
+                        "running" => "bg-[#e5b83a]/80 text-[#0b0f14] border-[#e5b83a] firefly-running",
                         _ => "bg-[#17202a] text-[#8b9bb4] border-[#2d3b4e] hover:border-[#8b9bb4]"
                     };
+                    var cellValue = GetChunkCellValue(job.JobType, chunk);
+                    var tooltip = BuildChunkTooltip(chunk, cellValue);
 
-                    <button @onclick="() => selectedChunk = chunk"
-                            title="Chunk #@chunk.ChunkIndex: @chunk.Status @(!string.IsNullOrEmpty(chunk.VolunteerLabel) ? $"({chunk.VolunteerLabel})" : "")"
-                            class="h-10 rounded-md border flex flex-col items-center justify-center p-1 font-mono text-xs transition-all cursor-pointer @cellClasses @(isSelected ? "ring-2 ring-white ring-offset-2 ring-offset-[#0b0f14]" : "")">
-                        <span>#@chunk.ChunkIndex</span>
-                    </button>
+                    @if (useLargeCells)
+                    {
+                        <button @key="chunk.Id"
+                                type="button"
+                                @onclick="() => selectedChunk = chunk"
+                                title="@tooltip"
+                                aria-label="@tooltip"
+                                class="h-14 w-full rounded-md border px-2.5 py-1.5 flex flex-col items-start justify-between font-mono text-left transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#e5b83a] @cellClasses @(isSelected ? "ring-2 ring-white ring-offset-2 ring-offset-[#0b0f14]" : "")">
+                            <span class="text-[10px] leading-none opacity-75">#@chunk.ChunkIndex</span>
+                            <span class="text-sm font-bold leading-tight truncate w-full tabular-nums">@cellValue</span>
+                        </button>
+                    }
+                    else
+                    {
+                        <button @key="chunk.Id"
+                                type="button"
+                                @onclick="() => selectedChunk = chunk"
+                                title="@tooltip"
+                                aria-label="@tooltip"
+                                class="h-9 w-full rounded-md border flex items-center justify-center p-1 font-mono text-[11px] font-medium transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#e5b83a] @cellClasses @(isSelected ? "ring-2 ring-white ring-offset-2 ring-offset-[#0b0f14]" : "")">
+                            <span>#@chunk.ChunkIndex</span>
+                        </button>
+                    }
                 }
             </div>
 
-            <!-- Chunk Inspector Panel (Hover / Selected details) -->
+            <!-- Chunk Inspector Panel (Selected details) -->
             @if (selectedChunk != null)
             {
                 <div class="p-4 rounded-md border border-[#222d3b] bg-[#0b0f14] text-xs font-mono space-y-2">
@@ -175,9 +201,10 @@
                             @selectedChunk.Status
                         </span>
                     </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[#8b9bb4]">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[#8b9bb4]">
                         <div>Slice: <span class="text-[#e6edf3]">@selectedChunk.InputSlice</span></div>
                         <div>Volunteer Node: <span class="text-[#e5b83a]">@(selectedChunk.VolunteerLabel ?? "unassigned")</span></div>
+                        <div>Claimed: <span class="text-[#e6edf3]">@(selectedChunk.ClaimedAt?.ToLocalTime().ToString("g") ?? "—")</span></div>
                         <div>Completed: <span class="text-[#e6edf3]">@(selectedChunk.CompletedAt?.ToLocalTime().ToString("g") ?? "pending")</span></div>
                     </div>
                     @if (!string.IsNullOrEmpty(selectedChunk.ResultData))
@@ -231,6 +258,8 @@
 </div>
 
 @code {
+    private const int LargeCellChunkLimit = 48;
+
     [Parameter]
     public long Id { get; set; }
 
@@ -381,4 +410,54 @@
         "running" => "border-[#e5b83a]/50 text-[#e5b83a]",
         _ => "border-[#222d3b] text-[#8b9bb4]"
     };
+
+    private static string GetChunkCellValue(string jobType, WorkChunk chunk)
+    {
+        if (chunk.Status == "running") return "...";
+        if (chunk.Status != "done" || string.IsNullOrWhiteSpace(chunk.ResultData)) return "—";
+
+        switch (jobType)
+        {
+            case "count_primes":
+                if (long.TryParse(chunk.ResultData.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var count))
+                {
+                    return count.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+                }
+                return chunk.ResultData.Trim();
+
+            case "collatz_longest":
+                try
+                {
+                    using var doc = JsonDocument.Parse(chunk.ResultData);
+                    if (doc.RootElement.TryGetProperty("steps", out var stepsEl))
+                    {
+                        return stepsEl.GetInt64().ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+                    }
+                }
+                catch { }
+                return "—";
+
+            case "hash_search":
+                try
+                {
+                    using var doc = JsonDocument.Parse(chunk.ResultData);
+                    if (doc.RootElement.TryGetProperty("found", out var foundEl) && foundEl.GetBoolean())
+                    {
+                        return "match";
+                    }
+                }
+                catch { }
+                return "—";
+
+            default:
+                return chunk.ResultData.Trim();
+        }
+    }
+
+    private static string BuildChunkTooltip(WorkChunk chunk, string cellValue)
+    {
+        var vol = !string.IsNullOrEmpty(chunk.VolunteerLabel) ? $" ({chunk.VolunteerLabel})" : "";
+        var res = chunk.Status == "done" ? $" · {cellValue}" : "";
+        return $"Chunk #{chunk.ChunkIndex}: {chunk.Status}{vol}{res}";
+    }
 }
