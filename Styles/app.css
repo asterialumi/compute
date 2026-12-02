@@ -22,6 +22,12 @@
   code, pre, .font-mono {
     font-family: ui-monospace, SFMono-Regular, "Geist Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   }
+
+  /* Keep FocusOnNavigate accessibility while hiding the visible ring on page headings. */
+  h1[tabindex="-1"]:focus,
+  h1[tabindex="-1"]:focus-visible {
+    outline: none;
+  }
 }
 
 @keyframes firefly-pulse {
