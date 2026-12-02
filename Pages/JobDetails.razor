@@ -4,7 +4,8 @@
 @inject Supabase.Client Db
 @inject NavigationManager Nav
 @inject IJSRuntime JS
-@implements IDisposable
+@inject VisibilityPoller Poller
+@implements IAsyncDisposable
 
 <div class="space-y-8">
     <!-- Breadcrumb & Actions -->
@@ -283,8 +284,6 @@
     private bool isLoading = true;
     private bool isDeleting = false;
     private string? errorMessage;
-    private PeriodicTimer? pollTimer;
-    private CancellationTokenSource cts = new();
     private VerifyResult? verifyResult;
     private long? lastVerifiedNonce;
 
@@ -298,7 +297,14 @@
     protected override async Task OnInitializedAsync()
     {
         await LoadJobAndChunks();
-        StartPolling();
+        await Poller.StartAsync(TimeSpan.FromSeconds(5), async () =>
+        {
+            await InvokeAsync(async () =>
+            {
+                await LoadJobAndChunks();
+                StateHasChanged();
+            });
+        });
     }
 
     private async Task LoadJobAndChunks()
@@ -379,25 +385,9 @@
         }
     }
 
-    private void StartPolling()
+    public ValueTask DisposeAsync()
     {
-        // 5-second lightweight polling on detail page only
-        pollTimer = new PeriodicTimer(TimeSpan.FromSeconds(5));
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                while (await pollTimer.WaitForNextTickAsync(cts.Token))
-                {
-                    await InvokeAsync(async () =>
-                    {
-                        await LoadJobAndChunks();
-                        StateHasChanged();
-                    });
-                }
-            }
-            catch (OperationCanceledException) { }
-        });
+        return Poller.DisposeAsync();
     }
 
     private async Task SoftDeleteThisJob()
@@ -445,12 +435,5 @@
             return $"{(int)ts.TotalMinutes}m {ts.Seconds:00}s";
         }
         return $"{ts.TotalSeconds:0.0}s";
-    }
-
-    public void Dispose()
-    {
-        cts.Cancel();
-        pollTimer?.Dispose();
-        cts.Dispose();
     }
 }

@@ -4,6 +4,8 @@
     const LABEL_KEY = "compute_volunteer_label";
     let activeWorker = null;
     let activeReject = null;
+    let nextVisibilityId = 1;
+    const visibilityHandlers = new Map();
 
     function randomHex(len) {
         const bytes = new Uint8Array(len);
@@ -12,6 +14,28 @@
     }
 
     window.computeBridge = {
+        isDocumentVisible: function () {
+            return document.visibilityState !== "hidden";
+        },
+
+        registerVisibilityHandler: function (dotNetRef) {
+            const id = nextVisibilityId++;
+            const handler = () => {
+                const visible = document.visibilityState !== "hidden";
+                dotNetRef.invokeMethodAsync("OnVisibilityChanged", visible).catch(() => {});
+            };
+            document.addEventListener("visibilitychange", handler);
+            visibilityHandlers.set(id, handler);
+            return id;
+        },
+
+        unregisterVisibilityHandler: function (id) {
+            const handler = visibilityHandlers.get(id);
+            if (handler) {
+                document.removeEventListener("visibilitychange", handler);
+                visibilityHandlers.delete(id);
+            }
+        },
         getOrCreateVolunteerLabel: function () {
             try {
                 let label = localStorage.getItem(LABEL_KEY);
