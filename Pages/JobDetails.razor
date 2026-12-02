@@ -93,54 +93,12 @@
 
         <!-- Combined Result Panel -->
         var combined = ResultCombiner.Combine(job, chunks);
-        <div class="rounded-lg border border-[#222d3b] bg-[#11171e] p-6 space-y-4">
-            <div class="flex items-center justify-between border-b border-[#222d3b] pb-3">
-                <h2 class="text-base font-semibold text-[#e6edf3]">Result</h2>
-                <span class="px-2.5 py-0.5 rounded text-xs font-mono uppercase tracking-wider border @(combined.IsPartial ? "border-[#222d3b] bg-[#0b0f14] text-[#8b9bb4]" : "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a]")">
-                    @(combined.IsPartial ? "PARTIAL" : "FINAL")
-                </span>
-            </div>
-            <div class="font-mono text-2xl font-bold text-[#e5b83a]">
-                @combined.SummaryText
-            </div>
-            @if (combined.VerificationNonce.HasValue)
-            {
-                <div class="pt-2 font-mono text-xs space-y-1 border-t border-[#222d3b]">
-                    <span class="text-[#8b9bb4] block">MAIN-THREAD VERIFICATION</span>
-                    @if (verifyResult == null)
-                    {
-                        <span class="text-[#8b9bb4]">Computing re-hash...</span>
-                    }
-                    else if (verifyResult.Value.Error != null)
-                    {
-                        <span class="text-red-400">Verification error: @verifyResult.Value.Error</span>
-                    }
-                    else
-                    {
-                        <div class="flex items-center space-x-3">
-                            <span class="px-2 py-0.5 rounded border @(verifyResult.Value.HashMatch && verifyResult.Value.PrefixMatch ? "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a]" : "border-red-500/40 text-red-400")">
-                                @(verifyResult.Value.HashMatch && verifyResult.Value.PrefixMatch ? "VERIFIED" : "MISMATCH")
-                            </span>
-                            <span class="text-[#8b9bb4] break-all">SHA-256: <span class="text-[#e6edf3]">@verifyResult.Value.Hex</span></span>
-                        </div>
-                    }
-                </div>
-            }
-            <div class="grid grid-cols-3 gap-4 pt-2 border-t border-[#222d3b] font-mono text-xs">
-                <div>
-                    <span class="text-[#8b9bb4] block mb-1">DISTINCT VOLUNTEERS</span>
-                    <span class="text-[#e6edf3]">@combined.DistinctVolunteers</span>
-                </div>
-                <div>
-                    <span class="text-[#8b9bb4] block mb-1">TOTAL ELAPSED</span>
-                    <span class="text-[#e6edf3]">@FormatElapsed(combined.TotalElapsed)</span>
-                </div>
-                <div>
-                    <span class="text-[#8b9bb4] block mb-1">CHUNKS DONE</span>
-                    <span class="text-[#e6edf3]">@completedCount / @chunks.Count (@completionPercentage%)</span>
-                </div>
-            </div>
-        </div>
+        <JobResultPanel Job="job"
+                        Chunks="chunks"
+                        Combined="combined"
+                        Verification="verifyResult"
+                        CompletedCount="completedCount"
+                        CompletionPercentage="completionPercentage" />
 
         <!-- FIREFLY CHUNK FIELD (Main Data Visualization) -->
         <div class="rounded-lg border border-[#222d3b] bg-[#11171e] p-6 space-y-6">
@@ -276,15 +234,13 @@
     [Parameter]
     public long Id { get; set; }
 
-    private record struct VerifyResult(string? Hex, bool HashMatch, bool PrefixMatch, string? Error);
-
     private Job? job;
     private List<WorkChunk> chunks = new();
     private WorkChunk? selectedChunk;
     private bool isLoading = true;
     private bool isDeleting = false;
     private string? errorMessage;
-    private VerifyResult? verifyResult;
+    private ResultVerification? verifyResult;
     private long? lastVerifiedNonce;
 
     private int completedCount => chunks.Count(c => c.Status == "done");
@@ -369,19 +325,19 @@
             var root = doc.RootElement;
             if (root.TryGetProperty("error", out var errEl))
             {
-                verifyResult = new VerifyResult(null, false, false, errEl.GetString());
+                verifyResult = new ResultVerification(null, false, false, errEl.GetString());
             }
             else
             {
                 var hex = root.TryGetProperty("hex", out var hexEl) ? hexEl.GetString() : null;
                 var hashMatch = root.TryGetProperty("hashMatch", out var hmEl) && hmEl.GetBoolean();
                 var prefixMatch = root.TryGetProperty("prefixMatch", out var pmEl) && pmEl.GetBoolean();
-                verifyResult = new VerifyResult(hex, hashMatch, prefixMatch, null);
+                verifyResult = new ResultVerification(hex, hashMatch, prefixMatch, null);
             }
         }
         catch (Exception ex)
         {
-            verifyResult = new VerifyResult(null, false, false, ex.Message);
+            verifyResult = new ResultVerification(null, false, false, ex.Message);
         }
     }
 
@@ -425,15 +381,4 @@
         "running" => "border-[#e5b83a]/50 text-[#e5b83a]",
         _ => "border-[#222d3b] text-[#8b9bb4]"
     };
-
-    private static string FormatElapsed(TimeSpan? elapsed)
-    {
-        if (!elapsed.HasValue) return "—";
-        var ts = elapsed.Value;
-        if (ts.TotalMinutes >= 1)
-        {
-            return $"{(int)ts.TotalMinutes}m {ts.Seconds:00}s";
-        }
-        return $"{ts.TotalSeconds:0.0}s";
-    }
 }

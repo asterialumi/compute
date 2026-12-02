@@ -4,6 +4,8 @@ using Compute.Models;
 
 namespace Compute.Services;
 
+public sealed record ResultVerification(string? Hex, bool HashMatch, bool PrefixMatch, string? Error);
+
 public sealed record CombinedResult(
     bool HasResult,
     bool IsPartial,

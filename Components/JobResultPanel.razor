@@ -1,0 +1,106 @@
+@using Compute.Services
+
+<div class="rounded-lg border border-[#222d3b] bg-[#11171e] p-6 space-y-4">
+    <div class="flex items-center justify-between border-b border-[#222d3b] pb-3">
+        <h2 class="text-base font-semibold text-[#e6edf3]">Result</h2>
+        <span class="px-2.5 py-0.5 rounded text-xs font-mono uppercase tracking-wider border @(Combined.IsPartial ? "border-[#222d3b] bg-[#0b0f14] text-[#8b9bb4]" : "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a]")">
+            @(Combined.IsPartial ? "PARTIAL" : "FINAL")
+        </span>
+    </div>
+
+    @switch (Job.JobType)
+    {
+        case "count_primes":
+            <div class="font-mono text-2xl font-bold text-[#e5b83a]">
+                @Combined.SummaryText
+            </div>
+            break;
+
+        case "collatz_longest":
+            <div class="font-mono text-2xl font-bold text-[#e5b83a]">
+                @Combined.SummaryText
+            </div>
+            break;
+
+        case "hash_search":
+            <div class="font-mono text-2xl font-bold text-[#e5b83a]">
+                @Combined.SummaryText
+            </div>
+            @if (Combined.VerificationNonce.HasValue)
+            {
+                <div class="pt-2 font-mono text-xs space-y-1 border-t border-[#222d3b]">
+                    <span class="text-[#8b9bb4] block">MAIN-THREAD VERIFICATION</span>
+                    @if (Verification == null)
+                    {
+                        <span class="text-[#8b9bb4]">Computing re-hash...</span>
+                    }
+                    else if (Verification.Error != null)
+                    {
+                        <span class="text-red-400">Verification error: @Verification.Error</span>
+                    }
+                    else
+                    {
+                        <div class="flex items-center space-x-3">
+                            <span class="px-2 py-0.5 rounded border @(Verification.HashMatch && Verification.PrefixMatch ? "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a]" : "border-red-500/40 text-red-400")">
+                                @(Verification.HashMatch && Verification.PrefixMatch ? "VERIFIED" : "MISMATCH")
+                            </span>
+                            <span class="text-[#8b9bb4] break-all">SHA-256: <span class="text-[#e6edf3]">@Verification.Hex</span></span>
+                        </div>
+                    }
+                </div>
+            }
+            break;
+
+        default:
+            <div class="font-mono text-2xl font-bold text-[#e5b83a]">
+                @Combined.SummaryText
+            </div>
+            break;
+    }
+
+    <div class="grid grid-cols-3 gap-4 pt-2 border-t border-[#222d3b] font-mono text-xs">
+        <div>
+            <span class="text-[#8b9bb4] block mb-1">DISTINCT VOLUNTEERS</span>
+            <span class="text-[#e6edf3]">@Combined.DistinctVolunteers</span>
+        </div>
+        <div>
+            <span class="text-[#8b9bb4] block mb-1">TOTAL ELAPSED</span>
+            <span class="text-[#e6edf3]">@FormatElapsed(Combined.TotalElapsed)</span>
+        </div>
+        <div>
+            <span class="text-[#8b9bb4] block mb-1">CHUNKS DONE</span>
+            <span class="text-[#e6edf3]">@CompletedCount / @Chunks.Count (@CompletionPercentage%)</span>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public Job Job { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<WorkChunk> Chunks { get; set; } = Array.Empty<WorkChunk>();
+
+    [Parameter, EditorRequired]
+    public CombinedResult Combined { get; set; } = default!;
+
+    [Parameter]
+    public ResultVerification? Verification { get; set; }
+
+    [Parameter]
+    public int CompletedCount { get; set; }
+
+    [Parameter]
+    public int CompletionPercentage { get; set; }
+
+    private static string FormatElapsed(TimeSpan? elapsed)
+    {
+        if (!elapsed.HasValue) return "—";
+        var ts = elapsed.Value;
+        if (ts.TotalMinutes >= 1)
+        {
+            return $"{(int)ts.TotalMinutes}m {ts.Seconds:00}s";
+        }
+        return $"{ts.TotalSeconds:0.0}s";
+    }
+}
