@@ -49,16 +49,10 @@
         <div class="grid grid-cols-1 gap-4">
             @foreach (var job in jobs)
             {
-                var jobChunks = chunksByJob.ContainsKey(job.Id) ? chunksByJob[job.Id] : new List<WorkChunk>();
-                var totalChunks = jobChunks.Count;
-                var completedChunks = jobChunks.Count(c => c.Status == "done");
-                var runningChunks = jobChunks.Count(c => c.Status == "running");
-                var activeVolunteers = jobChunks.Where(c => c.Status == "running" && !string.IsNullOrEmpty(c.VolunteerLabel))
-                                               .Select(c => c.VolunteerLabel)
-                                               .Distinct()
-                                               .Count();
+                var pct = job.TotalChunks > 0 ? Math.Round((double)job.DoneChunks / job.TotalChunks * 100) : 0;
+                var strip = GetStripCounts(job);
 
-                <div class="rounded-lg border border-[#222d3b] bg-[#11171e] p-5 hover:border-[#2d3b4e] transition-all flex flex-col justify-between">
+                <div @key="job.Id" class="rounded-lg border border-[#222d3b] bg-[#11171e] p-5 hover:border-[#2d3b4e] transition-all flex flex-col justify-between">
                     <div>
                         <div class="flex items-start justify-between gap-3">
                             <div class="space-y-1">
@@ -76,53 +70,53 @@
                                 </div>
                             </div>
                             <div class="flex items-center space-x-2">
-                                <span class="inline-flex items-center justify-center w-28 py-1 rounded text-xs font-mono uppercase tracking-wider text-center border @GetStatusBadgeClasses(job.Status)">
-                                    @job.Status
-                                </span>
+                                <JobStatusBadge DisplayStatus="@job.DisplayStatus" />
                             </div>
                         </div>
 
-                        <!-- Mini Chunk Strip Visual (Habit 3: derived from loaded chunks) -->
+                        <!-- Mini Chunk Strip Visual (derived from job_overview counts) -->
                         <div class="mt-4 pt-3 border-t border-[#222d3b]">
                             <div class="flex items-center justify-between text-xs font-mono text-[#8b9bb4] mb-2">
                                 <div class="flex items-center space-x-3">
-                                    <span>@(totalChunks > 0 ? $"{completedChunks}/{totalChunks} chunks ({Math.Round((double)completedChunks / totalChunks * 100)}%)" : "0 chunks")</span>
-                                    @if (activeVolunteers > 0)
+                                    <span>@(job.TotalChunks > 0 ? $"{job.DoneChunks}/{job.TotalChunks} chunks ({pct}%)" : "0 chunks")</span>
+                                    @if (job.RunningChunks > 0)
                                     {
                                         <div class="flex items-center space-x-1.5 text-[#e5b83a]">
                                             <span class="inline-block h-2 w-2 rounded-full bg-[#e5b83a] animate-pulse"></span>
-                                            <span>@activeVolunteers @(activeVolunteers == 1 ? "tab active" : "tabs active")</span>
+                                            <span>@job.RunningChunks @(job.RunningChunks == 1 ? "chunk running" : "chunks running")</span>
                                         </div>
                                     }
                                 </div>
                                 <div class="flex items-center space-x-1">
-                                    @for (int i = 0; i < Math.Min(runningChunks, 5); i++)
+                                    @for (int i = 0; i < Math.Min(job.RunningChunks, 5); i++)
                                     {
                                         <span class="inline-block h-1.5 w-1.5 rounded-full bg-[#e5b83a]" title="Active volunteer chunk"></span>
                                     }
-                                    @if (runningChunks > 5)
+                                    @if (job.RunningChunks > 5)
                                     {
-                                        <span class="text-[10px] text-[#e5b83a]">+@(runningChunks - 5)</span>
+                                        <span class="text-[10px] text-[#e5b83a]">+@(job.RunningChunks - 5)</span>
                                     }
                                 </div>
                             </div>
 
-                            @if (totalChunks > 0)
+                            @if (job.TotalChunks > 0)
                             {
                                 <div class="flex items-center gap-1 overflow-hidden py-1">
-                                    @foreach (var chunk in jobChunks.OrderBy(c => c.ChunkIndex).Take(40))
+                                    @for (int i = 0; i < strip.Done; i++)
                                     {
-                                        var chunkBg = chunk.Status switch
-                                        {
-                                            "done" => "bg-[#e5b83a]",
-                                            "running" => "bg-[#e5b83a]/70 firefly-running",
-                                            _ => "bg-[#17202a] border border-[#222d3b]"
-                                        };
-                                        <div class="h-2 w-2 rounded-xs @chunkBg" title="Chunk @chunk.ChunkIndex: @chunk.Status"></div>
+                                        <div class="h-2 w-2 rounded-xs bg-[#e5b83a]" title="Done chunk"></div>
                                     }
-                                    @if (totalChunks > 40)
+                                    @for (int i = 0; i < strip.Running; i++)
                                     {
-                                        <span class="text-[10px] font-mono text-[#8b9bb4] ml-1">+@(totalChunks - 40)</span>
+                                        <div class="h-2 w-2 rounded-xs bg-[#e5b83a]/70 firefly-running" title="Running chunk"></div>
+                                    }
+                                    @for (int i = 0; i < strip.Pending; i++)
+                                    {
+                                        <div class="h-2 w-2 rounded-xs bg-[#17202a] border border-[#222d3b]" title="Pending chunk"></div>
+                                    }
+                                    @if (job.TotalChunks > 40)
+                                    {
+                                        <span class="text-[10px] font-mono text-[#8b9bb4] ml-1">+@(job.TotalChunks - 40)</span>
                                     }
                                 </div>
                             }
@@ -260,8 +254,9 @@
 </div>
 
 @code {
-    private List<Job> jobs = new();
-    private Dictionary<long, List<WorkChunk>> chunksByJob = new();
+    private const int StripMaxDots = 40;
+
+    private List<JobOverview> jobs = new();
     private bool isLoading = true;
     private bool isSaving = false;
     private HashSet<long> deletingJobIds = new();
@@ -290,33 +285,14 @@
             isLoading = true;
             errorMessage = null;
 
-            // Fast Habit 2: Filter in database (Where before Get)
-            // Retrieve only non-deleted jobs, ordered by newest, paginated with Range
-            var res = await Db.From<Job>()
-                .Where(j => j.DeletedAt == null)
+            // Query job_overview so counts and display_status arrive in one paged request.
+            var res = await Db.From<JobOverview>()
+                .Where(j => j.DeletedAt == null && j.ArchivedAt == null)
                 .Order(j => j.CreatedAt, Ordering.Descending)
                 .Range(0, 29)
                 .Get();
 
             jobs = res.Models;
-
-            // Fast Habit 3: One request, not many (avoid N+1 queries)
-            // Fetch chunks for all displayed jobs in one query
-            if (jobs.Count > 0)
-            {
-                var jobIds = jobs.Select(j => (object)j.Id).ToList();
-                var chunkRes = await Db.From<WorkChunk>()
-                    .Filter("job_id", Operator.In, jobIds)
-                    .Get();
-
-                chunksByJob = chunkRes.Models
-                    .GroupBy(c => c.JobId)
-                    .ToDictionary(g => g.Key, g => g.ToList());
-            }
-            else
-            {
-                chunksByJob.Clear();
-            }
         }
         catch (Exception ex)
         {
@@ -523,10 +499,24 @@
         }
     }
 
-    private string GetStatusBadgeClasses(string status) => status switch
+    private static (int Done, int Running, int Pending) GetStripCounts(JobOverview job)
     {
-        "completed" => "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a]",
-        "in_progress" => "border-[#e5b83a]/50 bg-[#17202a] text-[#e5b83a]",
-        _ => "border-[#222d3b] bg-[#0b0f14] text-[#8b9bb4]"
-    };
+        if (job.TotalChunks <= 0) return (0, 0, 0);
+        if (job.TotalChunks <= StripMaxDots)
+        {
+            return (Math.Max(0, job.DoneChunks), Math.Max(0, job.RunningChunks), Math.Max(0, job.PendingChunks));
+        }
+
+        int done = (int)Math.Round((double)job.DoneChunks / job.TotalChunks * StripMaxDots);
+        int running = (int)Math.Round((double)job.RunningChunks / job.TotalChunks * StripMaxDots);
+        if (job.DoneChunks > 0 && done == 0) done = 1;
+        if (job.RunningChunks > 0 && running == 0) running = 1;
+        while (done + running > StripMaxDots)
+        {
+            if (done >= running && done > 0) done--;
+            else if (running > 0) running--;
+        }
+        int pending = StripMaxDots - done - running;
+        return (done, running, pending);
+    }
 }

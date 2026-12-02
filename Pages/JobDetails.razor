@@ -21,13 +21,11 @@
                     <LiveRefreshBadge LastUpdatedUtc="lastUpdatedAt" RefreshSequence="refreshSequence" />
                 }
             </div>
-            @if (job != null)
+            @if (jobOverview != null)
             {
                 <h1 class="text-2xl font-semibold tracking-tight text-[#e6edf3] flex items-center space-x-3">
-                    <span>@job.Title</span>
-                    <span class="inline-flex items-center justify-center w-28 py-0.5 rounded text-xs font-mono uppercase tracking-wider text-center border @GetStatusBadgeClasses(job.Status)">
-                        @job.Status
-                    </span>
+                    <span>@jobOverview.Title</span>
+                    <JobStatusBadge DisplayStatus="@jobOverview.DisplayStatus" />
                 </h1>
             }
         </div>
@@ -270,6 +268,7 @@
     [Parameter]
     public long Id { get; set; }
 
+    private JobOverview? jobOverview;
     private Job? job;
     private List<WorkChunk> chunks = new();
     private WorkChunk? selectedChunk;
@@ -315,12 +314,14 @@
         {
             errorMessage = null;
 
-            // Fast Habit 2: Single query with Where filter in database
-            var jobRes = await Db.From<Job>()
+            // Single-row read from job_overview for header status, counts, and activity metadata.
+            var jobRes = await Db.From<JobOverview>()
                 .Where(j => j.Id == Id && j.DeletedAt == null)
+                .Range(0, 0)
                 .Get();
 
-            job = jobRes.Models.FirstOrDefault();
+            jobOverview = jobRes.Models.FirstOrDefault();
+            job = jobOverview?.ToJob();
 
             if (job != null)
             {
@@ -486,13 +487,6 @@
             isDeleting = false;
         }
     }
-
-    private string GetStatusBadgeClasses(string status) => status switch
-    {
-        "completed" => "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a]",
-        "in_progress" => "border-[#e5b83a]/50 bg-[#17202a] text-[#e5b83a]",
-        _ => "border-[#222d3b] bg-[#0b0f14] text-[#8b9bb4]"
-    };
 
     private string GetChunkStatusClasses(string status) => status switch
     {

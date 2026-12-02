@@ -1,0 +1,16 @@
+<span class="inline-flex items-center justify-center w-28 py-0.5 rounded text-xs font-mono uppercase tracking-wider text-center border @GetBadgeClasses(DisplayStatus)">
+    @DisplayStatus
+</span>
+
+@code {
+    [Parameter]
+    public string DisplayStatus { get; set; } = "open";
+
+    private static string GetBadgeClasses(string status) => status switch
+    {
+        "completed" => "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a]",
+        "in_progress" => "border-[#e5b83a]/50 bg-[#17202a] text-[#e5b83a]",
+        "idle" => "border-dashed border-[#2d3b4e] bg-[#0b0f14] text-[#8b9bb4]",
+        _ => "border-[#222d3b] bg-[#0b0f14] text-[#8b9bb4]"
+    };
+}
