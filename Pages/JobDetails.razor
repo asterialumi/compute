@@ -25,7 +25,7 @@
             {
                 <h1 class="text-2xl font-semibold tracking-tight text-[#e6edf3] flex items-center space-x-3">
                     <span>@job.Title</span>
-                    <span class="px-2.5 py-0.5 rounded text-xs font-mono uppercase tracking-wider border @GetStatusBadgeClasses(job.Status)">
+                    <span class="inline-flex items-center justify-center w-28 py-0.5 rounded text-xs font-mono uppercase tracking-wider text-center border @GetStatusBadgeClasses(job.Status)">
                         @job.Status
                     </span>
                 </h1>
@@ -204,7 +204,7 @@
                 <div class="p-4 rounded-md border border-[#222d3b] bg-[#0b0f14] text-xs font-mono space-y-2">
                     <div class="flex items-center justify-between border-b border-[#222d3b] pb-2">
                         <span class="text-[#e6edf3] font-semibold">Chunk Inspector: #@selectedChunk.ChunkIndex</span>
-                        <span class="uppercase tracking-wider px-2 py-0.5 rounded border @GetChunkStatusClasses(selectedChunk.Status)">
+                        <span class="inline-flex items-center justify-center w-20 py-0.5 rounded text-[10px] uppercase tracking-wider text-center border @GetChunkStatusClasses(selectedChunk.Status)">
                             @selectedChunk.Status
                         </span>
                     </div>
@@ -249,7 +249,7 @@
                                 <td class="p-3">#@c.ChunkIndex</td>
                                 <td class="p-3 text-[#8b9bb4]">@c.InputSlice</td>
                                 <td class="p-3">
-                                    <span class="px-2 py-0.5 rounded text-[10px] uppercase border @GetChunkStatusClasses(c.Status)">
+                                    <span class="inline-flex items-center justify-center w-20 py-0.5 rounded text-[10px] uppercase tracking-wider text-center border @GetChunkStatusClasses(c.Status)">
                                         @c.Status
                                     </span>
                                 </td>
