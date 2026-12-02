@@ -4,6 +4,7 @@
 @using Compute.Services
 @inject Supabase.Client Db
 @inject NavigationManager Nav
+@inject VolunteerIdentityService IdentityService
 
 <div class="space-y-8">
     <!-- Header Section -->
@@ -61,6 +62,12 @@
                                         @job.Title
                                     </a>
                                     <span class="font-mono text-xs text-[#8b9bb4]">#@job.Id</span>
+                                    @if (IsOwner(job))
+                                    {
+                                        <span class="px-1.5 py-0.5 rounded text-[10px] font-mono uppercase tracking-wider border border-[#e5b83a]/40 bg-[#e5b83a]/10 text-[#e5b83a]">
+                                            Yours
+                                        </span>
+                                    }
                                 </div>
                                 <div class="flex flex-wrap items-center gap-3 text-xs text-[#8b9bb4]">
                                     <span class="font-mono bg-[#0b0f14] px-2 py-0.5 rounded border border-[#222d3b] text-[#e5b83a]">@job.JobType</span>
@@ -257,6 +264,7 @@
     private const int StripMaxDots = 40;
 
     private List<JobOverview> jobs = new();
+    private string? myVolunteerLabel;
     private bool isLoading = true;
     private bool isSaving = false;
     private HashSet<long> deletingJobIds = new();
@@ -275,8 +283,13 @@
 
     protected override async Task OnInitializedAsync()
     {
+        myVolunteerLabel = await IdentityService.GetVolunteerLabelAsync();
         await LoadJobs();
     }
+
+    private bool IsOwner(JobOverview job) =>
+        !string.IsNullOrWhiteSpace(myVolunteerLabel) &&
+        string.Equals(job.OwnerLabel, myVolunteerLabel, StringComparison.Ordinal);
 
     private async Task LoadJobs()
     {
@@ -399,6 +412,9 @@
             isSaving = true; // Protect POST from double clicks
             errorMessage = null;
 
+            var ownerLabel = await IdentityService.GetVolunteerLabelAsync();
+            myVolunteerLabel = ownerLabel;
+
             var job = new Job
             {
                 Title = newJobTitle.Trim(),
@@ -406,7 +422,7 @@
                 JobParams = jobParams,
                 InputRange = newJobRange.Trim(),
                 OutputFormat = newJobOutputFormat,
-                MaxFileSizeMb = newJobMaxFileSize > 0 ? newJobMaxFileSize : 10,
+                OwnerLabel = ownerLabel,
                 Status = "open",
                 CreatedAt = DateTime.UtcNow
             };

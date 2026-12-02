@@ -1,6 +1,7 @@
 @page "/volunteer"
 @using Compute.Services
 @inject ChunkClaimService ClaimService
+@inject VolunteerIdentityService IdentityService
 @inject IJSRuntime JS
 @implements IDisposable
 
@@ -162,14 +163,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        try
-        {
-            volunteerLabel = await JS.InvokeAsync<string>("computeBridge.getOrCreateVolunteerLabel");
-        }
-        catch
-        {
-            volunteerLabel = $"vol-{Guid.NewGuid().ToString("N")[..4]}";
-        }
+        volunteerLabel = await IdentityService.GetVolunteerLabelAsync();
     }
 
     private async Task StartDonating()

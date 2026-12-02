@@ -17,6 +17,7 @@ var supabase = new Supabase.Client(url, key, new Supabase.SupabaseOptions
 await supabase.InitializeAsync();
 builder.Services.AddSingleton(supabase);
 builder.Services.AddScoped<ChunkClaimService>();
+builder.Services.AddScoped<VolunteerIdentityService>();
 builder.Services.AddTransient<VisibilityPoller>();
 
 await builder.Build().RunAsync();

@@ -139,10 +139,20 @@ public sealed class ChunkClaimService
 
         if (remaining == 0)
         {
-            await _db.From<Job>()
-                .Where(j => j.Id == chunk.JobId && j.Status != "completed")
+            // Stamp completed_at only if not already set so existing completion timestamps are preserved.
+            var completeRes = await _db.From<Job>()
+                .Where(j => j.Id == chunk.JobId && j.Status != "completed" && j.CompletedAt == null)
                 .Set(j => j.Status, "completed")
+                .Set(j => j.CompletedAt!, DateTime.UtcNow)
                 .Update();
+
+            if (completeRes.Models.Count == 0)
+            {
+                await _db.From<Job>()
+                    .Where(j => j.Id == chunk.JobId && j.Status != "completed")
+                    .Set(j => j.Status, "completed")
+                    .Update();
+            }
         }
 
         return true;

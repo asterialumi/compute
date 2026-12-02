@@ -5,6 +5,7 @@
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 @inject VisibilityPoller Poller
+@inject VolunteerIdentityService IdentityService
 @implements IAsyncDisposable
 
 <div class="space-y-8">
@@ -27,6 +28,9 @@
                     <span>@jobOverview.Title</span>
                     <JobStatusBadge DisplayStatus="@jobOverview.DisplayStatus" />
                 </h1>
+                <p class="text-xs font-mono text-[#8b9bb4]">
+                    @FormatPostedBy(jobOverview.OwnerLabel)
+                </p>
             }
         </div>
 
@@ -270,6 +274,7 @@
 
     private JobOverview? jobOverview;
     private Job? job;
+    private string? myVolunteerLabel;
     private List<WorkChunk> chunks = new();
     private WorkChunk? selectedChunk;
     private bool isLoading = true;
@@ -297,6 +302,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        myVolunteerLabel = await IdentityService.GetVolunteerLabelAsync();
         await LoadJobAndChunks();
         await Poller.StartAsync(TimeSpan.FromSeconds(5), async () =>
         {
@@ -486,6 +492,14 @@
             errorMessage = $"Failed to archive job: {ex.Message}";
             isDeleting = false;
         }
+    }
+
+    private string FormatPostedBy(string? ownerLabel)
+    {
+        if (string.IsNullOrWhiteSpace(ownerLabel)) return "Posted by unknown";
+        var isMine = !string.IsNullOrWhiteSpace(myVolunteerLabel) &&
+                     string.Equals(ownerLabel, myVolunteerLabel, StringComparison.Ordinal);
+        return isMine ? $"Posted by {ownerLabel} (you)" : $"Posted by {ownerLabel}";
     }
 
     private string GetChunkStatusClasses(string status) => status switch
