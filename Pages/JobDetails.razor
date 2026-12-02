@@ -42,13 +42,16 @@
             }
         </div>
 
-        @if (job != null)
+        @if (jobOverview != null)
         {
             <div class="flex items-center space-x-3">
-                <a href="volunteer?jobId=@job.Id"
-                   class="px-4 py-2 rounded-md bg-[#e5b83a] text-[#0b0f14] font-medium text-sm hover:bg-[#f0c54f] active:bg-[#d4a82b] transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
-                    Donate a tab to this job
-                </a>
+                @if (!jobOverview.ArchivedAt.HasValue)
+                {
+                    <a href="volunteer?jobId=@jobOverview.Id"
+                       class="px-4 py-2 rounded-md bg-[#e5b83a] text-[#0b0f14] font-medium text-sm hover:bg-[#f0c54f] active:bg-[#d4a82b] transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
+                        Donate a tab to this job
+                    </a>
+                }
                 <button @onclick="SoftDeleteThisJob"
                         disabled="@isDeleting"
                         class="px-3 py-2 rounded-md border border-red-500/30 text-red-400 hover:text-red-300 hover:bg-red-950/20 text-sm disabled:opacity-40 transition-all">
@@ -57,6 +60,20 @@
             </div>
         }
     </div>
+
+    @if (jobOverview?.ArchivedAt != null)
+    {
+        <div class="p-4 rounded-md border border-[#2d3b4e] bg-[#11171e] text-xs font-mono text-[#8b9bb4] flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center space-x-2">
+                <span class="px-2 py-0.5 rounded border border-[#2d3b4e] bg-[#0b0f14] text-[#e6edf3] uppercase tracking-wider text-[10px]">
+                    Archived
+                </span>
+                <span>
+                    Archived on @jobOverview.ArchivedAt.Value.ToLocalTime().ToString("g") · Read-only for volunteers; results and export remain available.
+                </span>
+            </div>
+        </div>
+    }
 
     @if (!string.IsNullOrEmpty(errorMessage))
     {
@@ -76,7 +93,7 @@
     else if (job == null)
     {
         <div class="py-16 text-center rounded-lg border border-dashed border-[#222d3b] bg-[#11171e]/50 p-12">
-            <p class="text-base text-[#e6edf3] font-medium">Job not found or has been archived.</p>
+            <p class="text-base text-[#e6edf3] font-medium">Job not found or has been deleted.</p>
             <a href="jobs" class="text-xs text-[#e5b83a] hover:underline mt-2 inline-block font-mono">Return to jobs queue →</a>
         </div>
     }

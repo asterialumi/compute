@@ -30,6 +30,24 @@
         </div>
     }
 
+    <!-- Active / Archived Tabs -->
+    <div class="flex items-center space-x-2 border-b border-[#222d3b]" role="tablist" aria-label="Job views">
+        <button type="button"
+                role="tab"
+                aria-selected="@(!isArchivedView)"
+                @onclick="() => SwitchTabAsync(false)"
+                class="px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50 @(!isArchivedView ? "border-[#e5b83a] text-[#e6edf3]" : "border-transparent text-[#8b9bb4] hover:text-[#e6edf3]")">
+            Active
+        </button>
+        <button type="button"
+                role="tab"
+                aria-selected="@isArchivedView"
+                @onclick="() => SwitchTabAsync(true)"
+                class="px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50 @(isArchivedView ? "border-[#e5b83a] text-[#e6edf3]" : "border-transparent text-[#8b9bb4] hover:text-[#e6edf3]")">
+            Archived
+        </button>
+    </div>
+
     <!-- Jobs List Grid -->
     @if (isLoading)
     {
@@ -41,8 +59,12 @@
     else if (jobs.Count == 0)
     {
         <div class="py-16 text-center rounded-lg border border-dashed border-[#222d3b] bg-[#11171e]/50 p-12">
-            <p class="text-base text-[#e6edf3] font-medium">No jobs in the field.</p>
-            <p class="text-xs text-[#8b9bb4] mt-1 font-mono">Create a compute job above or wait for incoming simulations.</p>
+            <p class="text-base text-[#e6edf3] font-medium">@(isArchivedView ? "No archived jobs." : "No jobs in the field.")</p>
+            <p class="text-xs text-[#8b9bb4] mt-1 font-mono">
+                @(isArchivedView
+                    ? "Archived jobs from any volunteer appear here as read-only unless you posted them."
+                    : "Create a compute job above or wait for incoming simulations.")
+            </p>
         </div>
     }
     else
@@ -131,19 +153,29 @@
                     </div>
 
                     <div class="mt-4 pt-3 border-t border-[#222d3b] flex items-center justify-between text-xs">
-                        <span class="font-mono text-[#8b9bb4]">Created @job.CreatedAt.ToLocalTime().ToString("g")</span>
+                        <span class="font-mono text-[#8b9bb4]">
+                            @(job.ArchivedAt.HasValue
+                                ? $"Archived {job.ArchivedAt.Value.ToLocalTime():g}"
+                                : $"Created {job.CreatedAt.ToLocalTime():g}")
+                        </span>
                         <div class="flex items-center space-x-3">
-                            <a href="volunteer?jobId=@job.Id" class="text-[#e5b83a] hover:underline font-medium">
-                                Donate tab →
-                            </a>
+                            @if (!job.ArchivedAt.HasValue)
+                            {
+                                <a href="volunteer?jobId=@job.Id" class="text-[#e5b83a] hover:underline font-medium">
+                                    Donate tab →
+                                </a>
+                            }
                             <a href="jobs/@job.Id" class="text-[#e6edf3] hover:underline">
                                 Inspect field
                             </a>
-                            <button @onclick="() => SoftDeleteJob(job.Id)"
-                                    disabled="@deletingJobIds.Contains(job.Id)"
-                                    class="text-red-400 hover:text-red-300 disabled:opacity-40 transition-opacity ml-2">
-                                @(deletingJobIds.Contains(job.Id) ? "Archiving..." : "Archive (Soft delete)")
-                            </button>
+                            @if (!job.ArchivedAt.HasValue)
+                            {
+                                <button @onclick="() => SoftDeleteJob(job.Id)"
+                                        disabled="@deletingJobIds.Contains(job.Id)"
+                                        class="text-red-400 hover:text-red-300 disabled:opacity-40 transition-opacity ml-2">
+                                    @(deletingJobIds.Contains(job.Id) ? "Archiving..." : "Archive (Soft delete)")
+                                </button>
+                            }
                         </div>
                     </div>
                 </div>
@@ -265,6 +297,7 @@
 
     private List<JobOverview> jobs = new();
     private string? myVolunteerLabel;
+    private bool isArchivedView = false;
     private bool isLoading = true;
     private bool isSaving = false;
     private HashSet<long> deletingJobIds = new();
@@ -291,6 +324,13 @@
         !string.IsNullOrWhiteSpace(myVolunteerLabel) &&
         string.Equals(job.OwnerLabel, myVolunteerLabel, StringComparison.Ordinal);
 
+    private async Task SwitchTabAsync(bool archived)
+    {
+        if (isArchivedView == archived) return;
+        isArchivedView = archived;
+        await LoadJobs();
+    }
+
     private async Task LoadJobs()
     {
         try
@@ -299,11 +339,18 @@
             errorMessage = null;
 
             // Query job_overview so counts and display_status arrive in one paged request.
-            var res = await Db.From<JobOverview>()
-                .Where(j => j.DeletedAt == null && j.ArchivedAt == null)
-                .Order(j => j.CreatedAt, Ordering.Descending)
-                .Range(0, 29)
-                .Get();
+            var query = Db.From<JobOverview>();
+            var res = isArchivedView
+                ? await query
+                    .Where(j => j.DeletedAt == null && j.ArchivedAt != null)
+                    .Order(j => j.ArchivedAt!, Ordering.Descending)
+                    .Range(0, 29)
+                    .Get()
+                : await query
+                    .Where(j => j.DeletedAt == null && j.ArchivedAt == null)
+                    .Order(j => j.CreatedAt, Ordering.Descending)
+                    .Range(0, 29)
+                    .Get();
 
             jobs = res.Models;
         }
