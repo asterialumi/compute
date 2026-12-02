@@ -60,7 +60,7 @@ Searches a nonce range for the first value where `SHA-256("{seed}:{nonce}")` sta
 * **Combine**: lowest winning nonce among all `found=true` chunk results
 * **Verification**: the Job Details page re-hashes the winning nonce on the main thread using `crypto.subtle` and displays a **VERIFIED** / **MISMATCH** badge
 
-> **Output Format** and **Max File Size** fields are informational for all built-in types (they carry defaults `json` / `10 MB`). Built-in combiners always store results as JSON strings directly in `work_chunks.result_data`.
+> **Output Format** chooses the default export format (`json`, `csv`, or `plaintext`, changeable when exporting). Built-in combiners store raw chunk outputs directly in `work_chunks.result_data`.
 
 ---
 
