@@ -11,6 +11,8 @@
     --text-secondary: #8b9bb4;
     --firefly-amber: #e5b83a;
     --firefly-amber-dim: #5c4711;
+    /* Dashboard card minimum width; set to 100% to revert to one card per row. */
+    --job-card-min: 20rem;
   }
 
   body {
@@ -102,6 +104,12 @@
   .live-blink {
     animation: live-blink 500ms ease-out 1;
   }
+}
+
+.job-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--job-card-min)), 1fr));
+  gap: 1rem;
 }
 
 @media (prefers-reduced-motion: reduce) {

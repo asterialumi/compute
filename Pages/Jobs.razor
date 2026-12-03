@@ -166,7 +166,7 @@
     }
     else
     {
-        <div class="grid grid-cols-1 gap-4">
+        <div class="job-card-grid">
             @foreach (var job in jobs)
             {
                 var donePct = job.TotalChunks > 0 ? Math.Clamp((double)job.DoneChunks / job.TotalChunks * 100.0, 0, 100) : 0;
