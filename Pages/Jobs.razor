@@ -2,10 +2,12 @@
 @page "/jobs"
 @using System.Text.Json
 @using Compute.Services
+@using Supabase.Postgrest.Interfaces
 @inject Supabase.Client Db
 @inject NavigationManager Nav
 @inject VolunteerIdentityService IdentityService
 @inject JobLifecycleService LifecycleService
+@implements IDisposable
 
 <div class="space-y-8">
     <!-- Header Section -->
@@ -38,22 +40,50 @@
         </div>
     }
 
-    <!-- Active / Archived Tabs -->
-    <div class="flex items-center space-x-2 border-b border-[#222d3b]" role="tablist" aria-label="Job views">
-        <button type="button"
-                role="tab"
-                aria-selected="@(!isArchivedView)"
-                @onclick="() => SwitchTabAsync(false)"
-                class="px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50 @(!isArchivedView ? "border-[#e5b83a] text-[#e6edf3]" : "border-transparent text-[#8b9bb4] hover:text-[#e6edf3]")">
-            Active
-        </button>
-        <button type="button"
-                role="tab"
-                aria-selected="@isArchivedView"
-                @onclick="() => SwitchTabAsync(true)"
-                class="px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50 @(isArchivedView ? "border-[#e5b83a] text-[#e6edf3]" : "border-transparent text-[#8b9bb4] hover:text-[#e6edf3]")">
-            Archived
-        </button>
+    <!-- Active / Archived Tabs & Search -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-[#222d3b] pb-0">
+        <div class="flex items-center space-x-2" role="tablist" aria-label="Job views">
+            <button type="button"
+                    role="tab"
+                    aria-selected="@(!isArchivedView)"
+                    @onclick="() => SwitchTabAsync(false)"
+                    class="px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50 @(!isArchivedView ? "border-[#e5b83a] text-[#e6edf3]" : "border-transparent text-[#8b9bb4] hover:text-[#e6edf3]")">
+                Active
+            </button>
+            <button type="button"
+                    role="tab"
+                    aria-selected="@isArchivedView"
+                    @onclick="() => SwitchTabAsync(true)"
+                    class="px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50 @(isArchivedView ? "border-[#e5b83a] text-[#e6edf3]" : "border-transparent text-[#8b9bb4] hover:text-[#e6edf3]")">
+                Archived
+            </button>
+        </div>
+
+        <div class="relative w-full sm:w-64 pb-2 sm:pb-1.5">
+            <label for="dashboard-search" class="sr-only">Search jobs by title</label>
+            <svg class="w-4 h-4 text-[#8b9bb4] absolute left-3 top-1/2 -translate-y-1/2 sm:-translate-y-[calc(50%+1px)] pointer-events-none"
+                 viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                <circle cx="7" cy="7" r="4.5" />
+                <path d="M10.5 10.5L14 14" stroke-linecap="round" />
+            </svg>
+            <input id="dashboard-search"
+                   type="search"
+                   value="@searchText"
+                   @oninput="OnSearchInput"
+                   placeholder="Search titles..."
+                   class="w-full rounded-md border border-[#222d3b] bg-[#0b0f14] pl-9 pr-8 py-1.5 text-sm text-[#e6edf3] placeholder-[#8b9bb4]/50 focus:border-[#e5b83a] focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/40" />
+            @if (!string.IsNullOrEmpty(searchText))
+            {
+                <button type="button"
+                        @onclick="ClearSearchAsync"
+                        aria-label="Clear search"
+                        class="absolute right-2.5 top-1/2 -translate-y-1/2 sm:-translate-y-[calc(50%+1px)] text-[#8b9bb4] hover:text-[#e6edf3] focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50 rounded">
+                    <svg class="w-4 h-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                        <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke-linecap="round" />
+                    </svg>
+                </button>
+            }
+        </div>
     </div>
 
     <!-- Jobs List Grid -->
@@ -338,10 +368,13 @@
     }
 
     private const int StripMaxDots = 40;
+    private const int SearchDebounceMs = 300;
 
     private List<JobOverview> jobs = new();
     private string? myVolunteerLabel;
     private bool isArchivedView = false;
+    private string searchText = "";
+    private CancellationTokenSource? searchDebounceCts;
     private bool isLoading = true;
     private bool isSaving = false;
     private bool isMutating = false;
@@ -377,6 +410,40 @@
         await LoadJobs();
     }
 
+    private async Task OnSearchInput(ChangeEventArgs e)
+    {
+        searchText = e.Value?.ToString() ?? "";
+
+        searchDebounceCts?.Cancel();
+        searchDebounceCts?.Dispose();
+        searchDebounceCts = new CancellationTokenSource();
+        var token = searchDebounceCts.Token;
+
+        try
+        {
+            await Task.Delay(SearchDebounceMs, token);
+            if (!token.IsCancellationRequested)
+            {
+                await LoadJobs();
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task ClearSearchAsync()
+    {
+        searchDebounceCts?.Cancel();
+        searchDebounceCts?.Dispose();
+        searchDebounceCts = null;
+
+        if (string.IsNullOrEmpty(searchText)) return;
+        searchText = "";
+        await LoadJobs();
+    }
+
+    private static string EscapeLikePattern(string value) =>
+        value.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+
     private async Task LoadJobs()
     {
         try
@@ -385,18 +452,22 @@
             errorMessage = null;
 
             // Query job_overview so counts and display_status arrive in one paged request.
-            var query = Db.From<JobOverview>();
-            var res = isArchivedView
-                ? await query
-                    .Where(j => j.DeletedAt == null && j.ArchivedAt != null)
-                    .Order(j => j.ArchivedAt!, Ordering.Descending)
-                    .Range(0, 29)
-                    .Get()
-                : await query
-                    .Where(j => j.DeletedAt == null && j.ArchivedAt == null)
-                    .Order(j => j.CreatedAt, Ordering.Descending)
-                    .Range(0, 29)
-                    .Get();
+            IPostgrestTable<JobOverview> query = Db.From<JobOverview>();
+            query = isArchivedView
+                ? query.Where(j => j.DeletedAt == null && j.ArchivedAt != null)
+                : query.Where(j => j.DeletedAt == null && j.ArchivedAt == null);
+
+            if (!string.IsNullOrWhiteSpace(searchText))
+            {
+                var pattern = $"*{EscapeLikePattern(searchText.Trim())}*";
+                query = query.Filter(j => j.Title, Operator.ILike, pattern);
+            }
+
+            query = isArchivedView
+                ? query.Order(j => j.ArchivedAt!, Ordering.Descending)
+                : query.Order(j => j.CreatedAt, Ordering.Descending);
+
+            var res = await query.Range(0, 29).Get();
 
             jobs = res.Models;
         }
@@ -695,5 +766,11 @@
         }
         int pending = StripMaxDots - done - running;
         return (done, running, pending);
+    }
+
+    public void Dispose()
+    {
+        searchDebounceCts?.Cancel();
+        searchDebounceCts?.Dispose();
     }
 }
