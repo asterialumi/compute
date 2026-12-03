@@ -7,13 +7,20 @@
 @inject NavigationManager Nav
 @inject VolunteerIdentityService IdentityService
 @inject JobLifecycleService LifecycleService
-@implements IDisposable
+@inject VisibilityPoller Poller
+@implements IAsyncDisposable
 
 <div class="space-y-8">
     <!-- Header Section -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b border-[#222d3b]">
         <div>
-            <h1 class="text-2xl font-semibold tracking-tight text-[#e6edf3]">Compute Jobs</h1>
+            <div class="flex flex-wrap items-center gap-3">
+                <h1 class="text-2xl font-semibold tracking-tight text-[#e6edf3]">Compute Jobs</h1>
+                @if (hasLoadedOnce)
+                {
+                    <LiveRefreshBadge LastUpdatedUtc="lastUpdatedAt" RefreshSequence="refreshSequence" />
+                }
+            </div>
             <p class="text-sm text-[#8b9bb4] mt-1">Distributed workload queue. Anyone with an open browser tab can claim and process chunks.</p>
         </div>
         <div>
@@ -459,6 +466,10 @@
     private int currentPage = 1;
     private int totalCount = 0;
     private CancellationTokenSource? searchDebounceCts;
+    private readonly SemaphoreSlim _loadLock = new(1, 1);
+    private bool hasLoadedOnce = false;
+    private DateTimeOffset lastUpdatedAt = DateTimeOffset.UtcNow;
+    private int refreshSequence = 0;
     private bool isLoading = true;
     private bool isSaving = false;
     private bool isMutating = false;
@@ -480,7 +491,14 @@
     protected override async Task OnInitializedAsync()
     {
         myVolunteerLabel = await IdentityService.GetVolunteerLabelAsync();
-        await LoadJobs();
+        await LoadJobsAsync(showLoading: true);
+        await Poller.StartAsync(TimeSpan.FromSeconds(5), RefreshFromPollerAsync);
+    }
+
+    private async Task RefreshFromPollerAsync()
+    {
+        await LoadJobsAsync(showLoading: false);
+        await InvokeAsync(StateHasChanged);
     }
 
     private bool IsOwner(JobOverview job) =>
@@ -582,11 +600,17 @@
     private static string EscapeLikePattern(string value) =>
         value.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
 
-    private async Task LoadJobs()
+    private Task LoadJobs() => LoadJobsAsync(showLoading: false);
+
+    private async Task LoadJobsAsync(bool showLoading)
     {
+        await _loadLock.WaitAsync();
         try
         {
-            isLoading = true;
+            if (showLoading)
+            {
+                isLoading = true;
+            }
             errorMessage = null;
 
             if (onlyMine && string.IsNullOrWhiteSpace(myVolunteerLabel))
@@ -606,6 +630,9 @@
 
             jobs = fetched;
             totalCount = count;
+            hasLoadedOnce = true;
+            lastUpdatedAt = DateTimeOffset.UtcNow;
+            refreshSequence++;
         }
         catch (Exception ex)
         {
@@ -614,6 +641,7 @@
         finally
         {
             isLoading = false;
+            _loadLock.Release();
         }
     }
 
@@ -952,9 +980,11 @@
         return (done, running, pending);
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         searchDebounceCts?.Cancel();
         searchDebounceCts?.Dispose();
+        await Poller.DisposeAsync();
+        _loadLock.Dispose();
     }
 }
