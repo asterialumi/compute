@@ -169,140 +169,156 @@
         <div class="grid grid-cols-1 gap-4">
             @foreach (var job in jobs)
             {
-                var pct = job.TotalChunks > 0 ? Math.Round((double)job.DoneChunks / job.TotalChunks * 100) : 0;
-                var strip = GetStripCounts(job);
+                var donePct = job.TotalChunks > 0 ? Math.Clamp((double)job.DoneChunks / job.TotalChunks * 100.0, 0, 100) : 0;
+                var runPct = job.TotalChunks > 0 ? Math.Clamp((double)job.RunningChunks / job.TotalChunks * 100.0, 0, Math.Max(0, 100 - donePct)) : 0;
+                var isActiveInProgress = job.DisplayStatus == "in_progress";
+                var archiveBlockedReason = "Cannot archive while actively in progress";
 
-                <div @key="job.Id" class="rounded-lg border border-[#222d3b] bg-[#11171e] p-5 hover:border-[#2d3b4e] transition-all flex flex-col justify-between">
-                    <div>
-                        <div class="flex items-start justify-between gap-3">
-                            <div class="space-y-1">
-                                <div class="flex items-center space-x-2.5">
-                                    <a href="jobs/@job.Id" class="text-lg font-medium text-[#e6edf3] hover:text-[#e5b83a] transition-colors">
-                                        @job.Title
-                                    </a>
-                                    <span class="font-mono text-xs text-[#8b9bb4]">#@job.Id</span>
-                                    @if (IsOwner(job))
-                                    {
-                                        <span class="px-1.5 py-0.5 rounded text-[10px] font-mono uppercase tracking-wider border border-[#e5b83a]/40 bg-[#e5b83a]/10 text-[#e5b83a]">
-                                            Yours
-                                        </span>
-                                    }
-                                </div>
-                                <div class="flex flex-wrap items-center gap-3 text-xs text-[#8b9bb4]">
-                                    <span class="font-mono bg-[#0b0f14] px-2 py-0.5 rounded border border-[#222d3b] text-[#e5b83a]">@job.JobType</span>
-                                    <span class="font-mono bg-[#0b0f14] px-2 py-0.5 rounded border border-[#222d3b]">Range: @job.InputRange</span>
-                                    <span class="font-mono bg-[#0b0f14] px-2 py-0.5 rounded border border-[#222d3b]">Format: @job.OutputFormat</span>
-                                </div>
-                            </div>
-                            <div class="flex items-center space-x-2">
-                                <JobStatusBadge DisplayStatus="@job.DisplayStatus" />
-                            </div>
-                        </div>
-
-                        <!-- Mini Chunk Strip Visual (derived from job_overview counts) -->
-                        <div class="mt-4 pt-3 border-t border-[#222d3b]">
-                            <div class="flex items-center justify-between text-xs font-mono text-[#8b9bb4] mb-2">
-                                <div class="flex items-center space-x-3">
-                                    <span>@(job.TotalChunks > 0 ? $"{job.DoneChunks}/{job.TotalChunks} chunks ({pct}%)" : "0 chunks")</span>
-                                    @if (job.RunningChunks > 0)
-                                    {
-                                        <div class="flex items-center space-x-1.5 text-[#e5b83a]">
-                                            <span class="inline-block h-2 w-2 rounded-full bg-[#e5b83a] animate-pulse"></span>
-                                            <span>@job.RunningChunks @(job.RunningChunks == 1 ? "chunk running" : "chunks running")</span>
-                                        </div>
-                                    }
-                                </div>
-                                <div class="flex items-center space-x-1">
-                                    @for (int i = 0; i < Math.Min(job.RunningChunks, 5); i++)
-                                    {
-                                        <span class="inline-block h-1.5 w-1.5 rounded-full bg-[#e5b83a]" title="Active volunteer chunk"></span>
-                                    }
-                                    @if (job.RunningChunks > 5)
-                                    {
-                                        <span class="text-[10px] text-[#e5b83a]">+@(job.RunningChunks - 5)</span>
-                                    }
-                                </div>
-                            </div>
-
-                            @if (job.TotalChunks > 0)
-                            {
-                                <div class="flex items-center gap-1 overflow-hidden py-1">
-                                    @for (int i = 0; i < strip.Done; i++)
-                                    {
-                                        <div class="h-2 w-2 rounded-xs bg-[#e5b83a]" title="Done chunk"></div>
-                                    }
-                                    @for (int i = 0; i < strip.Running; i++)
-                                    {
-                                        <div class="h-2 w-2 rounded-xs bg-[#e5b83a]/70 firefly-running" title="Running chunk"></div>
-                                    }
-                                    @for (int i = 0; i < strip.Pending; i++)
-                                    {
-                                        <div class="h-2 w-2 rounded-xs bg-[#17202a] border border-[#222d3b]" title="Pending chunk"></div>
-                                    }
-                                    @if (job.TotalChunks > 40)
-                                    {
-                                        <span class="text-[10px] font-mono text-[#8b9bb4] ml-1">+@(job.TotalChunks - 40)</span>
-                                    }
-                                </div>
-                            }
-                        </div>
-                    </div>
-
-                    <div class="mt-4 pt-3 border-t border-[#222d3b] flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span class="font-mono text-[#8b9bb4]">
-                            @(job.ArchivedAt.HasValue
-                                ? $"Archived {job.ArchivedAt.Value.ToLocalTime():g}"
-                                : $"Created {job.CreatedAt.ToLocalTime():g}")
-                        </span>
-                        <div class="flex flex-wrap items-center gap-3">
-                            @if (!job.ArchivedAt.HasValue)
-                            {
-                                <a href="volunteer?jobId=@job.Id" class="text-[#e5b83a] hover:underline font-medium">
-                                    Donate tab →
+                <article @key="job.Id"
+                         class="relative rounded-lg border border-[#222d3b] bg-[#11171e] p-5 hover:border-[#2d3b4e] transition-colors flex flex-col justify-between gap-4">
+                    <div class="space-y-3">
+                        <!-- Title (largest text, whole-card link via stretched ::after) -->
+                        <div class="flex items-start justify-between gap-2">
+                            <h2 class="min-w-0 flex-1">
+                                <a href="jobs/@job.Id"
+                                   class="block text-lg font-semibold text-[#e6edf3] hover:text-[#e5b83a] transition-colors leading-snug break-words focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50 rounded after:absolute after:inset-0 after:content-['']">
+                                    @job.Title
                                 </a>
-                            }
-                            <a href="jobs/@job.Id" class="text-[#e6edf3] hover:underline">
-                                Inspect field
-                            </a>
+                            </h2>
                             @if (IsOwner(job))
                             {
-                                @if (!job.ArchivedAt.HasValue)
-                                {
-                                    @* Archive guard: active in_progress jobs cannot be archived until idle or completed. *@
-                                    var isActiveInProgress = job.DisplayStatus == "in_progress";
-                                    var archiveBlockedReason = "Cannot archive while actively in progress";
-                                    <button type="button"
-                                            @onclick="() => PromptAction(job, LifecycleAction.Archive)"
-                                            disabled="@(isMutating || isActiveInProgress)"
-                                            title="@(isActiveInProgress ? archiveBlockedReason : "Move job to Archived")"
-                                            aria-label="@(isActiveInProgress ? $"Archive disabled: {archiveBlockedReason}" : $"Archive job {job.Id}")"
-                                            class="text-[#8b9bb4] hover:text-[#e6edf3] disabled:opacity-40 disabled:cursor-not-allowed transition-opacity">
-                                        Archive
-                                    </button>
-                                    @if (isActiveInProgress)
-                                    {
-                                        <span class="text-[11px] font-mono text-[#8b9bb4]" title="@archiveBlockedReason">(active)</span>
-                                    }
-                                }
-                                else
-                                {
-                                    <button type="button"
-                                            @onclick="() => PromptAction(job, LifecycleAction.Restore)"
-                                            disabled="@isMutating"
-                                            class="text-[#e5b83a] hover:underline disabled:opacity-40 transition-opacity">
-                                        Restore
-                                    </button>
-                                    <button type="button"
-                                            @onclick="() => PromptAction(job, LifecycleAction.Delete)"
-                                            disabled="@isMutating"
-                                            class="text-red-400 hover:text-red-300 disabled:opacity-40 transition-opacity">
-                                        Delete
-                                    </button>
-                                }
+                                <span class="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-mono uppercase tracking-wider border border-[#e5b83a]/40 bg-[#e5b83a]/10 text-[#e5b83a]">
+                                    Yours
+                                </span>
                             }
                         </div>
+
+                        <!-- Job number, type icon + short name, status badge -->
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2 text-xs text-[#8b9bb4] min-w-0">
+                                <span class="font-mono text-[#8b9bb4]">#@job.Id</span>
+                                <span class="text-[#2d3b4e]" aria-hidden="true">·</span>
+                                <span class="inline-flex items-center gap-1.5 text-[#e6edf3]/90 truncate">
+                                    @if (job.JobType == "count_primes")
+                                    {
+                                        <svg class="w-4 h-4 shrink-0 text-[#e5b83a]" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                                            <path d="M5.5 2.5v11M10.5 2.5v11M2.5 5.5h11M2.5 10.5h11" stroke-linecap="round" />
+                                        </svg>
+                                    }
+                                    else if (job.JobType == "collatz_longest")
+                                    {
+                                        <svg class="w-4 h-4 shrink-0 text-[#e5b83a]" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                                            <path d="M2.5 11.5L6 6.5l3.5 3 4-5.5" stroke-linecap="round" stroke-linejoin="round" />
+                                            <path d="M11 4h2.5v2.5" stroke-linecap="round" stroke-linejoin="round" />
+                                        </svg>
+                                    }
+                                    else
+                                    {
+                                        <svg class="w-4 h-4 shrink-0 text-[#e5b83a]" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                                            <circle cx="5.5" cy="8" r="2.75" />
+                                            <path d="M8.25 8h5.25M11.5 8v2.25M13.5 8v1.5" stroke-linecap="round" />
+                                        </svg>
+                                    }
+                                    <span>@GetJobTypeShortName(job.JobType)</span>
+                                </span>
+                            </div>
+                            <JobStatusBadge DisplayStatus="@job.DisplayStatus" />
+                        </div>
+
+                        <!-- Progress strip with done/total -->
+                        <div class="space-y-1.5">
+                            <div class="flex items-center justify-between text-xs font-mono text-[#8b9bb4]">
+                                <span class="tabular-nums text-[#e6edf3]">@job.DoneChunks/@job.TotalChunks</span>
+                                @if (job.RunningChunks > 0)
+                                {
+                                    <span class="inline-flex items-center gap-1.5 text-[#e5b83a] tabular-nums">
+                                        <span class="inline-block h-1.5 w-1.5 rounded-full bg-[#e5b83a] firefly-running" aria-hidden="true"></span>
+                                        <span>@job.RunningChunks running</span>
+                                    </span>
+                                }
+                                else if (job.TotalChunks > 0)
+                                {
+                                    <span class="tabular-nums">@Math.Round(donePct)%</span>
+                                }
+                            </div>
+                            <div class="h-1.5 w-full rounded-xs bg-[#17202a] border border-[#222d3b] overflow-hidden flex"
+                                 role="progressbar"
+                                 aria-valuenow="@job.DoneChunks"
+                                 aria-valuemin="0"
+                                 aria-valuemax="@Math.Max(1, job.TotalChunks)"
+                                 aria-label="@($"{job.DoneChunks} of {job.TotalChunks} chunks done")">
+                                @if (donePct > 0)
+                                {
+                                    <div class="h-full bg-[#e5b83a]" style="width: @donePct.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%"></div>
+                                }
+                                @if (runPct > 0)
+                                {
+                                    <div class="h-full bg-[#e5b83a]/60 firefly-running" style="width: @runPct.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)%"></div>
+                                }
+                            </div>
+                        </div>
+
+                        <!-- Range in monospace & relative creation time -->
+                        <div class="flex items-center justify-between gap-3 text-xs font-mono text-[#8b9bb4]">
+                            <span class="truncate text-[#e6edf3]/85" title="@job.InputRange">@job.InputRange</span>
+                            <span class="shrink-0" title="@job.CreatedAt.ToLocalTime().ToString("g")">@FormatRelativeTime(job.CreatedAt)</span>
+                        </div>
                     </div>
-                </div>
+
+                    <!-- Card Actions (above stretched link) -->
+                    @if (!job.ArchivedAt.HasValue || IsOwner(job))
+                    {
+                        <div class="relative z-10 pt-3 border-t border-[#222d3b] flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                @if (!job.ArchivedAt.HasValue)
+                                {
+                                    <button type="button"
+                                            @onclick="() => DonateToJob(job.Id)"
+                                            class="px-3 py-1.5 rounded-md bg-[#e5b83a] text-[#0b0f14] text-xs font-medium hover:bg-[#f0c54f] active:bg-[#d4a82b] transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
+                                        Donate
+                                    </button>
+                                }
+                            </div>
+
+                            @if (IsOwner(job))
+                            {
+                                <div class="flex items-center gap-2.5 text-xs">
+                                    @if (!job.ArchivedAt.HasValue)
+                                    {
+                                        @* Archive guard: active in_progress jobs cannot be archived until idle or completed. *@
+                                        @if (isActiveInProgress)
+                                        {
+                                            <span class="text-[11px] font-mono text-[#8b9bb4]" title="@archiveBlockedReason">In progress</span>
+                                        }
+                                        <button type="button"
+                                                @onclick="() => PromptAction(job, LifecycleAction.Archive)"
+                                                disabled="@(isMutating || isActiveInProgress)"
+                                                title="@(isActiveInProgress ? archiveBlockedReason : "Move job to Archived")"
+                                                aria-label="@(isActiveInProgress ? $"Archive disabled: {archiveBlockedReason}" : $"Archive job {job.Id}")"
+                                                class="px-2.5 py-1 rounded border border-[#2d3b4e] text-[#8b9bb4] hover:text-[#e6edf3] hover:border-[#e5b83a]/50 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/40">
+                                            Archive
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button"
+                                                @onclick="() => PromptAction(job, LifecycleAction.Restore)"
+                                                disabled="@isMutating"
+                                                class="px-2.5 py-1 rounded border border-[#e5b83a]/40 text-[#e5b83a] hover:bg-[#e5b83a]/10 disabled:opacity-40 transition-opacity focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/40">
+                                            Restore
+                                        </button>
+                                        <button type="button"
+                                                @onclick="() => PromptAction(job, LifecycleAction.Delete)"
+                                                disabled="@isMutating"
+                                                class="px-2.5 py-1 rounded border border-red-500/30 text-red-400 hover:text-red-300 hover:bg-red-950/20 disabled:opacity-40 transition-opacity focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/40">
+                                            Delete
+                                        </button>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                </article>
             }
         </div>
 
@@ -452,7 +468,6 @@
         Delete
     }
 
-    private const int StripMaxDots = 40;
     private const int SearchDebounceMs = 300;
     private const int PageSize = 12;
 
@@ -959,25 +974,28 @@
         }
     }
 
-    private static (int Done, int Running, int Pending) GetStripCounts(JobOverview job)
+    private void DonateToJob(long jobId)
     {
-        if (job.TotalChunks <= 0) return (0, 0, 0);
-        if (job.TotalChunks <= StripMaxDots)
-        {
-            return (Math.Max(0, job.DoneChunks), Math.Max(0, job.RunningChunks), Math.Max(0, job.PendingChunks));
-        }
+        Nav.NavigateTo($"volunteer?jobId={jobId}");
+    }
 
-        int done = (int)Math.Round((double)job.DoneChunks / job.TotalChunks * StripMaxDots);
-        int running = (int)Math.Round((double)job.RunningChunks / job.TotalChunks * StripMaxDots);
-        if (job.DoneChunks > 0 && done == 0) done = 1;
-        if (job.RunningChunks > 0 && running == 0) running = 1;
-        while (done + running > StripMaxDots)
-        {
-            if (done >= running && done > 0) done--;
-            else if (running > 0) running--;
-        }
-        int pending = StripMaxDots - done - running;
-        return (done, running, pending);
+    private static string GetJobTypeShortName(string jobType) => jobType switch
+    {
+        "count_primes" => "Count primes",
+        "collatz_longest" => "Collatz longest",
+        "hash_search" => "SHA-256 search",
+        _ => jobType
+    };
+
+    private static string FormatRelativeTime(DateTime utcTime)
+    {
+        var elapsed = DateTime.UtcNow - DateTime.SpecifyKind(utcTime, DateTimeKind.Utc);
+        if (elapsed.TotalSeconds < 60) return "just now";
+        if (elapsed.TotalMinutes < 60) return $"{(int)elapsed.TotalMinutes}m ago";
+        if (elapsed.TotalHours < 24) return $"{(int)elapsed.TotalHours}h ago";
+        if (elapsed.TotalDays < 30) return $"{(int)elapsed.TotalDays}d ago";
+        if (elapsed.TotalDays < 365) return $"{(int)(elapsed.TotalDays / 30)}mo ago";
+        return $"{(int)(elapsed.TotalDays / 365)}y ago";
     }
 
     public async ValueTask DisposeAsync()
