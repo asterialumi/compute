@@ -22,13 +22,13 @@
                 <button type="button"
                         @onclick="OnCancel"
                         disabled="@IsBusy"
-                        class="px-4 py-2 rounded-md border border-[#222d3b] text-sm text-[#8b9bb4] hover:text-[#e6edf3] hover:bg-[#17202a] disabled:opacity-40">
+                        class="btn btn-secondary">
                     @CancelText
                 </button>
                 <button type="button"
                         @onclick="OnConfirm"
                         disabled="@IsBusy"
-                        class="px-4 py-2 rounded-md text-sm font-medium disabled:opacity-50 transition-colors @ConfirmButtonClasses">
+                        class="btn @ConfirmButtonClass">
                     @(IsBusy ? BusyText : ConfirmText)
                 </button>
             </div>
@@ -48,7 +48,5 @@
     [Parameter] public EventCallback OnConfirm { get; set; }
     [Parameter] public EventCallback OnCancel { get; set; }
 
-    private string ConfirmButtonClasses => IsDestructive
-        ? "border border-red-500/40 bg-red-950/40 text-red-200 hover:bg-red-950/70"
-        : "bg-[#e5b83a] text-[#0b0f14] hover:bg-[#f0c54f]";
+    private string ConfirmButtonClass => IsDestructive ? "btn-danger" : "btn-primary";
 }

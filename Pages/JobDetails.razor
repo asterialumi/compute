@@ -43,17 +43,17 @@
             }
         </div>
 
-        @if (jobOverview != null && (!jobOverview.ArchivedAt.HasValue || IsOwner))
+        @if (jobOverview != null && ((!jobOverview.ArchivedAt.HasValue && jobOverview.DisplayStatus != "completed") || IsOwner))
         {
             @* Archive guard: active in_progress jobs cannot be archived until idle or completed. *@
             var isActiveInProgress = IsOwner && !jobOverview.ArchivedAt.HasValue && jobOverview.DisplayStatus == "in_progress";
             var archiveBlockedReason = "Cannot archive while actively in progress";
             <div class="flex flex-col items-start sm:items-end gap-1.5 sm:shrink-0">
                 <div class="flex flex-wrap items-center gap-3">
-                    @if (!jobOverview.ArchivedAt.HasValue)
+                    @if (!jobOverview.ArchivedAt.HasValue && jobOverview.DisplayStatus != "completed")
                     {
                         <a href="volunteer?jobId=@jobOverview.Id"
-                           class="inline-flex items-center px-4 py-2 rounded-md border border-transparent bg-[#e5b83a] text-[#0b0f14] font-medium text-sm hover:bg-[#f0c54f] active:bg-[#d4a82b] transition-colors">
+                           class="btn btn-primary">
                             Donate a tab to this job
                         </a>
                     }
@@ -65,7 +65,7 @@
                                     @onclick="() => PromptLifecycleAction(LifecycleAction.Archive)"
                                     disabled="@(isMutating || isActiveInProgress)"
                                     title="@(isActiveInProgress ? archiveBlockedReason : "Move job to Archived")"
-                                    class="inline-flex items-center px-3 py-2 rounded-md border border-[#2d3b4e] text-[#e6edf3] hover:border-[#e5b83a] hover:text-[#e5b83a] text-sm disabled:opacity-40 transition-all">
+                                    class="btn btn-secondary">
                                 Archive
                             </button>
                         }
@@ -74,13 +74,13 @@
                             <button type="button"
                                     @onclick="() => PromptLifecycleAction(LifecycleAction.Restore)"
                                     disabled="@isMutating"
-                                    class="inline-flex items-center px-3 py-2 rounded-md border border-[#e5b83a]/40 text-[#e5b83a] hover:bg-[#e5b83a]/10 text-sm disabled:opacity-40 transition-all">
+                                    class="btn btn-secondary">
                                 Restore
                             </button>
                             <button type="button"
                                     @onclick="() => PromptLifecycleAction(LifecycleAction.Delete)"
                                     disabled="@isMutating"
-                                    class="inline-flex items-center px-3 py-2 rounded-md border border-red-500/30 text-red-400 hover:text-red-300 hover:bg-red-950/20 text-sm disabled:opacity-40 transition-all">
+                                    class="btn btn-danger">
                                 Delete
                             </button>
                         }

@@ -25,7 +25,7 @@
         </div>
         <div>
             <button @onclick="() => showCreateModal = true"
-                    class="px-4 py-2 rounded-md bg-[#e5b83a] text-[#0b0f14] font-medium text-sm hover:bg-[#f0c54f] active:bg-[#d4a82b] transition-colors">
+                    class="btn btn-primary">
                 Post new job
             </button>
         </div>
@@ -171,8 +171,8 @@
                         </div>
                     </div>
                     <div class="pt-3 border-t border-[#222d3b] flex items-center justify-between skeleton-pulse">
-                        <div class="h-7 w-16 rounded-md bg-[#17202a]"></div>
-                        <div class="h-6 w-16 rounded bg-[#17202a]"></div>
+                        <div class="h-9 w-20 rounded-md bg-[#17202a]"></div>
+                        <div class="h-9 w-20 rounded-md bg-[#17202a]"></div>
                     </div>
                 </div>
             }
@@ -205,7 +205,7 @@
                 <div class="pt-2">
                     <button type="button"
                             @onclick="() => showCreateModal = true"
-                            class="px-4 py-2 rounded-md bg-[#e5b83a] text-[#0b0f14] font-medium text-xs hover:bg-[#f0c54f] transition-colors">
+                            class="btn btn-primary">
                         Post new job
                     </button>
                 </div>
@@ -316,59 +316,56 @@
                         </div>
                     </div>
 
-                    <!-- Card Actions (above stretched link) -->
-                    @if (!job.ArchivedAt.HasValue || IsOwner(job))
-                    {
-                        <div class="relative z-10 pt-3 border-t border-[#222d3b] flex flex-wrap items-center justify-between gap-2">
+                    <!-- Card Actions (footer passes pointer events through to stretched link; only buttons capture clicks) -->
+                    <div class="relative z-10 pointer-events-none pt-3 border-t border-[#222d3b] flex items-center justify-between gap-2 min-h-[2.25rem]">
+                        <div class="flex items-center gap-2 min-h-[2.25rem]">
+                            @if (!job.ArchivedAt.HasValue && job.DisplayStatus != "completed")
+                            {
+                                <button type="button"
+                                        @onclick="() => DonateToJob(job.Id)"
+                                        class="btn btn-primary relative z-10 pointer-events-auto">
+                                    Donate
+                                </button>
+                            }
+                        </div>
+
+                        @if (IsOwner(job))
+                        {
                             <div class="flex items-center gap-2">
                                 @if (!job.ArchivedAt.HasValue)
                                 {
+                                    @* Archive guard: active in_progress jobs cannot be archived until idle or completed. *@
+                                    @if (isActiveInProgress)
+                                    {
+                                        <span class="text-[11px] font-mono text-[#8b9bb4] whitespace-nowrap" title="@archiveBlockedReason">In progress</span>
+                                    }
                                     <button type="button"
-                                            @onclick="() => DonateToJob(job.Id)"
-                                            class="px-3 py-1.5 rounded-md bg-[#e5b83a] text-[#0b0f14] text-xs font-medium hover:bg-[#f0c54f] active:bg-[#d4a82b] transition-colors">
-                                        Donate
+                                            @onclick="() => PromptAction(job, LifecycleAction.Archive)"
+                                            disabled="@(isMutating || isActiveInProgress)"
+                                            title="@(isActiveInProgress ? archiveBlockedReason : "Move job to Archived")"
+                                            aria-label="@(isActiveInProgress ? $"Archive disabled: {archiveBlockedReason}" : $"Archive job {job.Id}")"
+                                            class="btn btn-secondary relative z-10 pointer-events-auto">
+                                        Archive
+                                    </button>
+                                }
+                                else
+                                {
+                                    <button type="button"
+                                            @onclick="() => PromptAction(job, LifecycleAction.Restore)"
+                                            disabled="@isMutating"
+                                            class="btn btn-secondary relative z-10 pointer-events-auto">
+                                        Restore
+                                    </button>
+                                    <button type="button"
+                                            @onclick="() => PromptAction(job, LifecycleAction.Delete)"
+                                            disabled="@isMutating"
+                                            class="btn btn-danger relative z-10 pointer-events-auto">
+                                        Delete
                                     </button>
                                 }
                             </div>
-
-                            @if (IsOwner(job))
-                            {
-                                <div class="flex items-center gap-2.5 text-xs">
-                                    @if (!job.ArchivedAt.HasValue)
-                                    {
-                                        @* Archive guard: active in_progress jobs cannot be archived until idle or completed. *@
-                                        @if (isActiveInProgress)
-                                        {
-                                            <span class="text-[11px] font-mono text-[#8b9bb4]" title="@archiveBlockedReason">In progress</span>
-                                        }
-                                        <button type="button"
-                                                @onclick="() => PromptAction(job, LifecycleAction.Archive)"
-                                                disabled="@(isMutating || isActiveInProgress)"
-                                                title="@(isActiveInProgress ? archiveBlockedReason : "Move job to Archived")"
-                                                aria-label="@(isActiveInProgress ? $"Archive disabled: {archiveBlockedReason}" : $"Archive job {job.Id}")"
-                                                class="px-2.5 py-1 rounded border border-[#2d3b4e] text-[#8b9bb4] hover:text-[#e6edf3] hover:border-[#e5b83a]/50 disabled:opacity-40 transition-opacity">
-                                            Archive
-                                        </button>
-                                    }
-                                    else
-                                    {
-                                        <button type="button"
-                                                @onclick="() => PromptAction(job, LifecycleAction.Restore)"
-                                                disabled="@isMutating"
-                                                class="px-2.5 py-1 rounded border border-[#e5b83a]/40 text-[#e5b83a] hover:bg-[#e5b83a]/10 disabled:opacity-40 transition-opacity">
-                                            Restore
-                                        </button>
-                                        <button type="button"
-                                                @onclick="() => PromptAction(job, LifecycleAction.Delete)"
-                                                disabled="@isMutating"
-                                                class="px-2.5 py-1 rounded border border-red-500/30 text-red-400 hover:text-red-300 hover:bg-red-950/20 disabled:opacity-40 transition-opacity">
-                                            Delete
-                                        </button>
-                                    }
-                                </div>
-                            }
-                        </div>
-                    }
+                        }
+                    </div>
                 </article>
             }
         </div>
@@ -488,12 +485,12 @@
                 <div class="flex items-center justify-end space-x-3 mt-6 pt-4 border-t border-[#222d3b]">
                     <button @onclick="() => showCreateModal = false"
                             disabled="@isSaving"
-                            class="px-4 py-2 rounded-md border border-[#222d3b] text-sm text-[#8b9bb4] hover:text-[#e6edf3] hover:bg-[#17202a]">
+                            class="btn btn-secondary">
                         Cancel
                     </button>
                     <button @onclick="CreateJob"
                             disabled="@isSaving"
-                            class="px-4 py-2 rounded-md bg-[#e5b83a] text-[#0b0f14] font-medium text-sm hover:bg-[#f0c54f] disabled:opacity-50 transition-opacity">
+                            class="btn btn-primary">
                         @(isSaving ? "Posting & slicing..." : "Post job")
                     </button>
                 </div>
