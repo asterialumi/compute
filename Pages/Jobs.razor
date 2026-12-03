@@ -148,20 +148,68 @@
     <!-- Jobs List Grid -->
     @if (isLoading)
     {
-        <div class="py-16 flex flex-col items-center justify-center space-y-3 text-[#8b9bb4]">
-            <span class="inline-block h-3 w-3 rounded-full bg-[#e5b83a] animate-ping"></span>
-            <p class="font-mono text-xs">QUERYING SUPABASE DATA API...</p>
+        <div class="job-card-grid" aria-busy="true" aria-label="Loading compute jobs">
+            @for (int i = 0; i < 6; i++)
+            {
+                <div class="rounded-lg border border-[#222d3b] bg-[#11171e] p-5 flex flex-col justify-between gap-4">
+                    <div class="space-y-3 skeleton-pulse">
+                        <div class="h-6 w-3/4 rounded bg-[#17202a]"></div>
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="h-4 w-32 rounded bg-[#17202a]"></div>
+                            <div class="h-5 w-28 rounded bg-[#17202a]"></div>
+                        </div>
+                        <div class="space-y-1.5">
+                            <div class="flex items-center justify-between">
+                                <div class="h-3.5 w-14 rounded bg-[#17202a]"></div>
+                                <div class="h-3.5 w-10 rounded bg-[#17202a]"></div>
+                            </div>
+                            <div class="h-1.5 w-full rounded-xs bg-[#17202a]"></div>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <div class="h-3.5 w-28 rounded bg-[#17202a]"></div>
+                            <div class="h-3.5 w-12 rounded bg-[#17202a]"></div>
+                        </div>
+                    </div>
+                    <div class="pt-3 border-t border-[#222d3b] flex items-center justify-between skeleton-pulse">
+                        <div class="h-7 w-16 rounded-md bg-[#17202a]"></div>
+                        <div class="h-6 w-16 rounded bg-[#17202a]"></div>
+                    </div>
+                </div>
+            }
         </div>
     }
     else if (jobs.Count == 0)
     {
-        <div class="py-16 text-center rounded-lg border border-dashed border-[#222d3b] bg-[#11171e]/50 p-12">
-            <p class="text-base text-[#e6edf3] font-medium">@(isArchivedView ? "No archived jobs." : "No jobs in the field.")</p>
-            <p class="text-xs text-[#8b9bb4] mt-1 font-mono">
-                @(isArchivedView
-                    ? "Archived jobs from any volunteer appear here as read-only unless you posted them."
-                    : "Create a compute job above or wait for incoming simulations.")
-            </p>
+        <div class="py-16 text-center rounded-lg border border-dashed border-[#222d3b] bg-[#11171e]/50 p-10 space-y-3">
+            @if (HasActiveFilters)
+            {
+                <p class="text-base text-[#e6edf3] font-medium">No matching jobs</p>
+                <p class="text-xs text-[#8b9bb4] font-mono">No jobs match your current search or filters.</p>
+                <div class="pt-2">
+                    <button type="button"
+                            @onclick="ClearFiltersAsync"
+                            class="px-3.5 py-1.5 rounded-md border border-[#2d3b4e] bg-[#11171e] text-xs font-mono text-[#e6edf3] hover:border-[#e5b83a] hover:text-[#e5b83a] transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/40">
+                        Clear filters
+                    </button>
+                </div>
+            }
+            else if (isArchivedView)
+            {
+                <p class="text-base text-[#e6edf3] font-medium">No archived jobs</p>
+                <p class="text-xs text-[#8b9bb4] font-mono">Archived jobs from any volunteer appear here as read-only unless you posted them.</p>
+            }
+            else
+            {
+                <p class="text-base text-[#e6edf3] font-medium">No active jobs yet</p>
+                <p class="text-xs text-[#8b9bb4] font-mono">Post a compute job to split work into chunks for volunteers.</p>
+                <div class="pt-2">
+                    <button type="button"
+                            @onclick="() => showCreateModal = true"
+                            class="px-4 py-2 rounded-md bg-[#e5b83a] text-[#0b0f14] font-medium text-xs hover:bg-[#f0c54f] transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
+                        Post new job
+                    </button>
+                </div>
+            }
         </div>
     }
     else
@@ -173,9 +221,12 @@
                 var runPct = job.TotalChunks > 0 ? Math.Clamp((double)job.RunningChunks / job.TotalChunks * 100.0, 0, Math.Max(0, 100 - donePct)) : 0;
                 var isActiveInProgress = job.DisplayStatus == "in_progress";
                 var archiveBlockedReason = "Cannot archive while actively in progress";
+                var cardAnimationClass = enteredCardIds.Contains(job.Id)
+                    ? "card-enter"
+                    : (changedCardIds.Contains(job.Id) ? "card-changed" : "");
 
                 <article @key="job.Id"
-                         class="relative rounded-lg border border-[#222d3b] bg-[#11171e] p-5 hover:border-[#2d3b4e] transition-colors flex flex-col justify-between gap-4">
+                         class="relative rounded-lg border border-[#222d3b] bg-[#11171e] p-5 hover:border-[#2d3b4e] transition-colors flex flex-col justify-between gap-4 @cardAnimationClass">
                     <div class="space-y-3">
                         <!-- Title (largest text, whole-card link via stretched ::after) -->
                         <div class="flex items-start justify-between gap-2">
@@ -481,7 +532,12 @@
     private int currentPage = 1;
     private int totalCount = 0;
     private CancellationTokenSource? searchDebounceCts;
+    private CancellationTokenSource? cardMarkerClearCts;
     private readonly SemaphoreSlim _loadLock = new(1, 1);
+    private Dictionary<long, (string DisplayStatus, int DoneChunks, int RunningChunks)> previousSnapshots = new();
+    private readonly HashSet<long> enteredCardIds = new();
+    private readonly HashSet<long> changedCardIds = new();
+    private bool hasSnapshotForCurrentView = false;
     private bool hasLoadedOnce = false;
     private DateTimeOffset lastUpdatedAt = DateTimeOffset.UtcNow;
     private int refreshSequence = 0;
@@ -525,6 +581,7 @@
         if (isArchivedView == archived) return;
         isArchivedView = archived;
         currentPage = 1;
+        ResetViewSnapshot();
         await LoadJobs();
     }
 
@@ -543,6 +600,7 @@
             if (!token.IsCancellationRequested)
             {
                 currentPage = 1;
+                ResetViewSnapshot();
                 await LoadJobs();
             }
         }
@@ -558,6 +616,7 @@
         if (string.IsNullOrEmpty(searchText)) return;
         searchText = "";
         currentPage = 1;
+        ResetViewSnapshot();
         await LoadJobs();
     }
 
@@ -573,6 +632,7 @@
     {
         selectedType = e.Value?.ToString() ?? "";
         currentPage = 1;
+        ResetViewSnapshot();
         await LoadJobs();
     }
 
@@ -580,6 +640,7 @@
     {
         selectedState = e.Value?.ToString() ?? "";
         currentPage = 1;
+        ResetViewSnapshot();
         await LoadJobs();
     }
 
@@ -587,6 +648,7 @@
     {
         onlyMine = !onlyMine;
         currentPage = 1;
+        ResetViewSnapshot();
         await LoadJobs();
     }
 
@@ -601,6 +663,7 @@
         selectedState = "";
         onlyMine = false;
         currentPage = 1;
+        ResetViewSnapshot();
         await LoadJobs();
     }
 
@@ -609,7 +672,16 @@
         var clamped = Math.Clamp(page, 1, TotalPages);
         if (clamped == currentPage) return;
         currentPage = clamped;
+        ResetViewSnapshot();
         await LoadJobs();
+    }
+
+    private void ResetViewSnapshot()
+    {
+        hasSnapshotForCurrentView = false;
+        previousSnapshots.Clear();
+        enteredCardIds.Clear();
+        changedCardIds.Clear();
     }
 
     private static string EscapeLikePattern(string value) =>
@@ -642,6 +714,36 @@
                 currentPage = Math.Max(1, Math.Min(currentPage - 1, (int)Math.Ceiling(count / (double)PageSize)));
                 (fetched, count) = await FetchJobsPageAsync(currentPage);
             }
+
+            if (hasSnapshotForCurrentView)
+            {
+                enteredCardIds.Clear();
+                changedCardIds.Clear();
+
+                foreach (var job in fetched)
+                {
+                    if (!previousSnapshots.TryGetValue(job.Id, out var prev))
+                    {
+                        enteredCardIds.Add(job.Id);
+                    }
+                    else if (!string.Equals(prev.DisplayStatus, job.DisplayStatus, StringComparison.Ordinal) ||
+                             prev.DoneChunks != job.DoneChunks ||
+                             prev.RunningChunks != job.RunningChunks)
+                    {
+                        changedCardIds.Add(job.Id);
+                    }
+                }
+
+                if (enteredCardIds.Count > 0 || changedCardIds.Count > 0)
+                {
+                    ScheduleCardMarkerClear();
+                }
+            }
+
+            previousSnapshots = fetched.ToDictionary(
+                j => j.Id,
+                j => (j.DisplayStatus, j.DoneChunks, j.RunningChunks));
+            hasSnapshotForCurrentView = true;
 
             jobs = fetched;
             totalCount = count;
@@ -998,10 +1100,35 @@
         return $"{(int)(elapsed.TotalDays / 365)}y ago";
     }
 
+    private void ScheduleCardMarkerClear()
+    {
+        cardMarkerClearCts?.Cancel();
+        cardMarkerClearCts?.Dispose();
+        cardMarkerClearCts = new CancellationTokenSource();
+        var token = cardMarkerClearCts.Token;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(650, token);
+                await InvokeAsync(() =>
+                {
+                    enteredCardIds.Clear();
+                    changedCardIds.Clear();
+                    StateHasChanged();
+                });
+            }
+            catch (OperationCanceledException) { }
+        });
+    }
+
     public async ValueTask DisposeAsync()
     {
         searchDebounceCts?.Cancel();
         searchDebounceCts?.Dispose();
+        cardMarkerClearCts?.Cancel();
+        cardMarkerClearCts?.Dispose();
         await Poller.DisposeAsync();
         _loadLock.Dispose();
     }
