@@ -40,8 +40,8 @@
         </div>
     }
 
-    <!-- Active / Archived Tabs & Search -->
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-[#222d3b] pb-0">
+    <!-- Active / Archived Tabs & Filters -->
+    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 border-b border-[#222d3b] pb-2 lg:pb-0">
         <div class="flex items-center space-x-2" role="tablist" aria-label="Job views">
             <button type="button"
                     role="tab"
@@ -59,28 +59,66 @@
             </button>
         </div>
 
-        <div class="relative w-full sm:w-64 pb-2 sm:pb-1.5">
-            <label for="dashboard-search" class="sr-only">Search jobs by title</label>
-            <svg class="w-4 h-4 text-[#8b9bb4] absolute left-3 top-1/2 -translate-y-1/2 sm:-translate-y-[calc(50%+1px)] pointer-events-none"
-                 viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                <circle cx="7" cy="7" r="4.5" />
-                <path d="M10.5 10.5L14 14" stroke-linecap="round" />
-            </svg>
-            <input id="dashboard-search"
-                   type="search"
-                   value="@searchText"
-                   @oninput="OnSearchInput"
-                   placeholder="Search titles..."
-                   class="w-full rounded-md border border-[#222d3b] bg-[#0b0f14] pl-9 pr-8 py-1.5 text-sm text-[#e6edf3] placeholder-[#8b9bb4]/50 focus:border-[#e5b83a] focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/40" />
-            @if (!string.IsNullOrEmpty(searchText))
+        <div class="flex flex-wrap items-center gap-2 lg:pb-1.5">
+            <div class="relative w-full sm:w-56">
+                <label for="dashboard-search" class="sr-only">Search jobs by title</label>
+                <svg class="w-4 h-4 text-[#8b9bb4] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                     viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                    <circle cx="7" cy="7" r="4.5" />
+                    <path d="M10.5 10.5L14 14" stroke-linecap="round" />
+                </svg>
+                <input id="dashboard-search"
+                       type="search"
+                       value="@searchText"
+                       @oninput="OnSearchInput"
+                       placeholder="Search titles..."
+                       class="w-full rounded-md border border-[#222d3b] bg-[#0b0f14] pl-9 pr-8 py-1.5 text-sm text-[#e6edf3] placeholder-[#8b9bb4]/50 focus:border-[#e5b83a] focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/40" />
+                @if (!string.IsNullOrEmpty(searchText))
+                {
+                    <button type="button"
+                            @onclick="ClearSearchAsync"
+                            aria-label="Clear search"
+                            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8b9bb4] hover:text-[#e6edf3] focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50 rounded">
+                        <svg class="w-4 h-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                            <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke-linecap="round" />
+                        </svg>
+                    </button>
+                }
+            </div>
+
+            <div>
+                <label for="filter-job-type" class="sr-only">Filter by job type</label>
+                <select id="filter-job-type"
+                        value="@selectedType"
+                        @onchange="OnTypeFilterChanged"
+                        class="rounded-md border border-[#222d3b] bg-[#0b0f14] px-2.5 py-1.5 text-sm text-[#e6edf3] focus:border-[#e5b83a] focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/40">
+                    <option value="">All types</option>
+                    <option value="count_primes">Count primes</option>
+                    <option value="collatz_longest">Collatz longest chain</option>
+                    <option value="hash_search">SHA-256 prefix search</option>
+                </select>
+            </div>
+
+            <div>
+                <label for="filter-job-state" class="sr-only">Filter by job state</label>
+                <select id="filter-job-state"
+                        value="@selectedState"
+                        @onchange="OnStateFilterChanged"
+                        class="rounded-md border border-[#222d3b] bg-[#0b0f14] px-2.5 py-1.5 text-sm text-[#e6edf3] focus:border-[#e5b83a] focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/40">
+                    <option value="">All states</option>
+                    <option value="open">Open</option>
+                    <option value="in_progress">In progress</option>
+                    <option value="idle">Idle</option>
+                    <option value="completed">Completed</option>
+                </select>
+            </div>
+
+            @if (HasActiveFilters)
             {
                 <button type="button"
-                        @onclick="ClearSearchAsync"
-                        aria-label="Clear search"
-                        class="absolute right-2.5 top-1/2 -translate-y-1/2 sm:-translate-y-[calc(50%+1px)] text-[#8b9bb4] hover:text-[#e6edf3] focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50 rounded">
-                    <svg class="w-4 h-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                        <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke-linecap="round" />
-                    </svg>
+                        @onclick="ClearFiltersAsync"
+                        class="px-2.5 py-1.5 rounded-md border border-[#2d3b4e] text-xs font-mono text-[#8b9bb4] hover:text-[#e6edf3] hover:border-[#e5b83a]/50 transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/40">
+                    Clear filters
                 </button>
             }
         </div>
@@ -374,6 +412,8 @@
     private string? myVolunteerLabel;
     private bool isArchivedView = false;
     private string searchText = "";
+    private string selectedType = "";
+    private string selectedState = "";
     private CancellationTokenSource? searchDebounceCts;
     private bool isLoading = true;
     private bool isSaving = false;
@@ -441,6 +481,35 @@
         await LoadJobs();
     }
 
+    private bool HasActiveFilters =>
+        !string.IsNullOrWhiteSpace(searchText) ||
+        !string.IsNullOrEmpty(selectedType) ||
+        !string.IsNullOrEmpty(selectedState);
+
+    private async Task OnTypeFilterChanged(ChangeEventArgs e)
+    {
+        selectedType = e.Value?.ToString() ?? "";
+        await LoadJobs();
+    }
+
+    private async Task OnStateFilterChanged(ChangeEventArgs e)
+    {
+        selectedState = e.Value?.ToString() ?? "";
+        await LoadJobs();
+    }
+
+    private async Task ClearFiltersAsync()
+    {
+        searchDebounceCts?.Cancel();
+        searchDebounceCts?.Dispose();
+        searchDebounceCts = null;
+
+        searchText = "";
+        selectedType = "";
+        selectedState = "";
+        await LoadJobs();
+    }
+
     private static string EscapeLikePattern(string value) =>
         value.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
 
@@ -461,6 +530,18 @@
             {
                 var pattern = $"*{EscapeLikePattern(searchText.Trim())}*";
                 query = query.Filter(j => j.Title, Operator.ILike, pattern);
+            }
+
+            if (!string.IsNullOrEmpty(selectedType))
+            {
+                var typeFilter = selectedType;
+                query = query.Where(j => j.JobType == typeFilter);
+            }
+
+            if (!string.IsNullOrEmpty(selectedState))
+            {
+                var stateFilter = selectedState;
+                query = query.Where(j => j.DisplayStatus == stateFilter);
             }
 
             query = isArchivedView
