@@ -64,6 +64,18 @@ Searches a nonce range for the first value where `SHA-256("{seed}:{nonce}")` sta
 
 ---
 
+## Dashboard
+
+The Jobs dashboard (`/` and `/jobs`) queries `public.job_overview` so card counts, activity timestamps, and `display_status` arrive in a single paged request:
+
+* **Tabs & Ownership**: Switch between **Active** and **Archived** views. Toggle **Only mine** on either tab to filter to jobs matching your browser's `localStorage` volunteer ID; owned cards show a **Yours** marker.
+* **Search & Filters**: Includes a 300 ms debounced title search (`ilike`), job type filter, and state filter (`open`, `in_progress`, `idle`, `completed` via `display_status`), plus **Clear filters**. All filtering happens in PostgreSQL before `.Get()`.
+* **Pagination**: Displays **12 jobs per page** (`PageSize = 12`) using `.Range(...)` with an exact total count in the same query (`Showing X to Y of N`). Filter changes reset to page 1, and emptying the current page on refresh steps back automatically.
+* **Live Updates & Feedback**: Auto-refreshes every 5 seconds via `VisibilityPoller` (pausing when the tab is hidden and refreshing on return) while preserving the current tab, search, filters, and page. Shows skeleton cards on first load only, fades in newly added cards, and flashes cards whose status or chunk counts changed (respecting `prefers-reduced-motion`).
+* **Card Grid Layout**: Uses CSS Grid (`repeat(auto-fill, minmax(min(100%, var(--job-card-min)), 1fr))`) inside the `max-w-6xl` container (up to 3 columns on desktop). To revert to a single-column list, change `--job-card-min: 20rem` to `100%` in [Styles/app.css](Styles/app.css) and rebuild CSS.
+
+---
+
 ## Inspect Page & Result Export
 
 The Job Details (Inspect) page presents job progress results-first:
@@ -117,7 +129,7 @@ This project strictly adheres to the 3 fast database habits:
    * Indexes defined in [database/schema.sql](database/schema.sql) on `jobs(status)`, `jobs(deleted_at)`, `jobs(archived_at)`, `jobs(owner_label)`, `jobs(created_at desc)`, `work_chunks(job_id)`, and `work_chunks(job_id, status)`.
 2. **Habit 2 · Fetch Only What You Need**:
    * Filter in the database with `.Where(j => j.DeletedAt == null && j.ArchivedAt == null)` (or `ArchivedAt != null` on Archived) before `.Get()`, ensuring hidden rows never travel over the network.
-   * Paginated queries using `.Range(0, 29)` on the dashboard and `.Range(0, 499)` on Inspect to avoid unbounded payloads.
+   * Paginated queries using `.Range(...)` (`12` jobs per page on the dashboard, `0..499` on Inspect) to avoid unbounded payloads.
 3. **Habit 3 · One Request, Not Many (No N+1 Queries)**:
    * The dashboard queries `public.job_overview` directly so chunk counts, activity timestamps, and `display_status` arrive in a single request instead of per-card chunk queries.
 
@@ -191,7 +203,7 @@ Post a job with seed `compute`, prefix `0000`, and a nonce range containing the 
 * **No result verification except hash re-hash**: For `count_primes` and `collatz_longest`, chunk results are accepted as submitted — there is no cross-volunteer redundancy or cryptographic proof. Only `hash_search` performs a main-thread re-verification step.
 * **Time-based stale chunk release**: Stale chunks are reclaimed after a fixed 2-minute timeout. If a volunteer tab is merely slow (not closed), it may lose its claim and have its result rejected on submit (the conditional `WHERE volunteer_label = mine` guard prevents duplicate writes).
 * **Fixed built-in job types only**: Only `count_primes`, `collatz_longest`, and `hash_search` are supported. Arbitrary user-uploaded programs are out of scope (security risk).
-* **Scale limits of plain Supabase and polling**: The job detail page polls every 5 seconds; this does not scale to hundreds of simultaneous volunteers or millions of chunks. A real system would use websocket subscriptions or a job queue.
+* **Scale limits of plain Supabase and polling**: The dashboard and job detail pages poll every 5 seconds; this does not scale to hundreds of simultaneous volunteers or millions of chunks. A real system would use websocket subscriptions or a job queue.
 
 ---
 
