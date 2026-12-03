@@ -113,6 +113,20 @@
                 </select>
             </div>
 
+            <button type="button"
+                    role="switch"
+                    aria-checked="@onlyMine"
+                    @onclick="ToggleOnlyMineAsync"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/40 @(onlyMine ? "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a]" : "border-[#222d3b] bg-[#0b0f14] text-[#8b9bb4] hover:text-[#e6edf3]")">
+                @if (onlyMine)
+                {
+                    <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+                        <path d="M3.5 8.5l3 3 6-6.5" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                }
+                <span>Only mine</span>
+            </button>
+
             @if (HasActiveFilters)
             {
                 <button type="button"
@@ -284,6 +298,32 @@
                 </div>
             }
         </div>
+
+        @if (totalCount > 0)
+        {
+            var startItem = ((currentPage - 1) * PageSize) + 1;
+            var endItem = Math.Min(totalCount, startItem + jobs.Count - 1);
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-4 border-t border-[#222d3b] text-xs font-mono text-[#8b9bb4]">
+                <span>Showing @startItem to @endItem of @totalCount</span>
+                <div class="flex items-center gap-2">
+                    <button type="button"
+                            @onclick="() => GoToPageAsync(currentPage - 1)"
+                            disabled="@(isLoading || currentPage <= 1)"
+                            aria-label="Previous page"
+                            class="px-3 py-1.5 rounded-md border border-[#222d3b] bg-[#11171e] text-[#e6edf3] hover:border-[#2d3b4e] disabled:opacity-40 disabled:cursor-not-allowed transition-opacity focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/40">
+                        Previous
+                    </button>
+                    <span class="px-2 tabular-nums">Page @currentPage of @TotalPages</span>
+                    <button type="button"
+                            @onclick="() => GoToPageAsync(currentPage + 1)"
+                            disabled="@(isLoading || currentPage >= TotalPages)"
+                            aria-label="Next page"
+                            class="px-3 py-1.5 rounded-md border border-[#222d3b] bg-[#11171e] text-[#e6edf3] hover:border-[#2d3b4e] disabled:opacity-40 disabled:cursor-not-allowed transition-opacity focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/40">
+                        Next
+                    </button>
+                </div>
+            </div>
+        }
     }
 
     <!-- Create Job Modal -->
@@ -407,6 +447,7 @@
 
     private const int StripMaxDots = 40;
     private const int SearchDebounceMs = 300;
+    private const int PageSize = 12;
 
     private List<JobOverview> jobs = new();
     private string? myVolunteerLabel;
@@ -414,6 +455,9 @@
     private string searchText = "";
     private string selectedType = "";
     private string selectedState = "";
+    private bool onlyMine = false;
+    private int currentPage = 1;
+    private int totalCount = 0;
     private CancellationTokenSource? searchDebounceCts;
     private bool isLoading = true;
     private bool isSaving = false;
@@ -447,6 +491,7 @@
     {
         if (isArchivedView == archived) return;
         isArchivedView = archived;
+        currentPage = 1;
         await LoadJobs();
     }
 
@@ -464,6 +509,7 @@
             await Task.Delay(SearchDebounceMs, token);
             if (!token.IsCancellationRequested)
             {
+                currentPage = 1;
                 await LoadJobs();
             }
         }
@@ -478,23 +524,36 @@
 
         if (string.IsNullOrEmpty(searchText)) return;
         searchText = "";
+        currentPage = 1;
         await LoadJobs();
     }
 
     private bool HasActiveFilters =>
         !string.IsNullOrWhiteSpace(searchText) ||
         !string.IsNullOrEmpty(selectedType) ||
-        !string.IsNullOrEmpty(selectedState);
+        !string.IsNullOrEmpty(selectedState) ||
+        onlyMine;
+
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(totalCount / (double)PageSize));
 
     private async Task OnTypeFilterChanged(ChangeEventArgs e)
     {
         selectedType = e.Value?.ToString() ?? "";
+        currentPage = 1;
         await LoadJobs();
     }
 
     private async Task OnStateFilterChanged(ChangeEventArgs e)
     {
         selectedState = e.Value?.ToString() ?? "";
+        currentPage = 1;
+        await LoadJobs();
+    }
+
+    private async Task ToggleOnlyMineAsync()
+    {
+        onlyMine = !onlyMine;
+        currentPage = 1;
         await LoadJobs();
     }
 
@@ -507,6 +566,16 @@
         searchText = "";
         selectedType = "";
         selectedState = "";
+        onlyMine = false;
+        currentPage = 1;
+        await LoadJobs();
+    }
+
+    private async Task GoToPageAsync(int page)
+    {
+        var clamped = Math.Clamp(page, 1, TotalPages);
+        if (clamped == currentPage) return;
+        currentPage = clamped;
         await LoadJobs();
     }
 
@@ -520,37 +589,23 @@
             isLoading = true;
             errorMessage = null;
 
+            if (onlyMine && string.IsNullOrWhiteSpace(myVolunteerLabel))
+            {
+                myVolunteerLabel = await IdentityService.GetVolunteerLabelAsync();
+            }
+
             // Query job_overview so counts and display_status arrive in one paged request.
-            IPostgrestTable<JobOverview> query = Db.From<JobOverview>();
-            query = isArchivedView
-                ? query.Where(j => j.DeletedAt == null && j.ArchivedAt != null)
-                : query.Where(j => j.DeletedAt == null && j.ArchivedAt == null);
+            var (fetched, count) = await FetchJobsPageAsync(currentPage);
 
-            if (!string.IsNullOrWhiteSpace(searchText))
+            // Step back if the current page emptied after a refresh/mutation while earlier items remain.
+            if (fetched.Count == 0 && count > 0 && currentPage > 1)
             {
-                var pattern = $"*{EscapeLikePattern(searchText.Trim())}*";
-                query = query.Filter(j => j.Title, Operator.ILike, pattern);
+                currentPage = Math.Max(1, Math.Min(currentPage - 1, (int)Math.Ceiling(count / (double)PageSize)));
+                (fetched, count) = await FetchJobsPageAsync(currentPage);
             }
 
-            if (!string.IsNullOrEmpty(selectedType))
-            {
-                var typeFilter = selectedType;
-                query = query.Where(j => j.JobType == typeFilter);
-            }
-
-            if (!string.IsNullOrEmpty(selectedState))
-            {
-                var stateFilter = selectedState;
-                query = query.Where(j => j.DisplayStatus == stateFilter);
-            }
-
-            query = isArchivedView
-                ? query.Order(j => j.ArchivedAt!, Ordering.Descending)
-                : query.Order(j => j.CreatedAt, Ordering.Descending);
-
-            var res = await query.Range(0, 29).Get();
-
-            jobs = res.Models;
+            jobs = fetched;
+            totalCount = count;
         }
         catch (Exception ex)
         {
@@ -560,6 +615,54 @@
         {
             isLoading = false;
         }
+    }
+
+    private async Task<(List<JobOverview> Models, int TotalCount)> FetchJobsPageAsync(int page)
+    {
+        IPostgrestTable<JobOverview> query = Db.From<JobOverview>();
+        query = isArchivedView
+            ? query.Where(j => j.DeletedAt == null && j.ArchivedAt != null)
+            : query.Where(j => j.DeletedAt == null && j.ArchivedAt == null);
+
+        if (!string.IsNullOrWhiteSpace(searchText))
+        {
+            var pattern = $"*{EscapeLikePattern(searchText.Trim())}*";
+            query = query.Filter(j => j.Title, Operator.ILike, pattern);
+        }
+
+        if (!string.IsNullOrEmpty(selectedType))
+        {
+            var typeFilter = selectedType;
+            query = query.Where(j => j.JobType == typeFilter);
+        }
+
+        if (!string.IsNullOrEmpty(selectedState))
+        {
+            var stateFilter = selectedState;
+            query = query.Where(j => j.DisplayStatus == stateFilter);
+        }
+
+        if (onlyMine && !string.IsNullOrWhiteSpace(myVolunteerLabel))
+        {
+            var mine = myVolunteerLabel;
+            query = query.Where(j => j.OwnerLabel == mine);
+        }
+
+        query = isArchivedView
+            ? query.Order(j => j.ArchivedAt!, Ordering.Descending)
+            : query.Order(j => j.CreatedAt, Ordering.Descending);
+
+        var from = (page - 1) * PageSize;
+        var to = from + PageSize - 1;
+        var res = await query.Range(from, to).Get(countType: CountType.Exact);
+
+        var count = Math.Max(res.Count, from + res.Models.Count);
+        if (res.Count == 0 && res.Models.Count == 0)
+        {
+            count = 0;
+        }
+
+        return (res.Models, count);
     }
 
     private void OnJobTypeChanged(ChangeEventArgs e)
