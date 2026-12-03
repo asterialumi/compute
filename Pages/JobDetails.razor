@@ -12,7 +12,7 @@
 <div class="space-y-8">
     <!-- Breadcrumb & Actions -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b border-[#222d3b]">
-        <div class="space-y-1">
+        <div class="space-y-1 min-w-0">
             <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-mono text-[#8b9bb4]">
                 <a href="jobs" class="hover:text-[#e6edf3] transition-colors">← Jobs</a>
                 <span>/</span>
@@ -25,8 +25,8 @@
             </div>
             @if (jobOverview != null)
             {
-                <h1 class="text-2xl font-semibold tracking-tight text-[#e6edf3] flex items-center space-x-3">
-                    <span>@jobOverview.Title</span>
+                <h1 class="text-2xl font-semibold tracking-tight text-[#e6edf3] flex flex-wrap items-center gap-x-3 gap-y-2">
+                    <span class="break-words">@jobOverview.Title</span>
                     <JobStatusBadge DisplayStatus="@jobOverview.DisplayStatus" />
                 </h1>
                 <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-mono text-[#8b9bb4]">
@@ -43,52 +43,52 @@
             }
         </div>
 
-        @if (jobOverview != null)
+        @if (jobOverview != null && (!jobOverview.ArchivedAt.HasValue || IsOwner))
         {
-            <div class="flex flex-wrap items-center gap-3">
-                @if (!jobOverview.ArchivedAt.HasValue)
-                {
-                    <a href="volunteer?jobId=@jobOverview.Id"
-                       class="px-4 py-2 rounded-md bg-[#e5b83a] text-[#0b0f14] font-medium text-sm hover:bg-[#f0c54f] active:bg-[#d4a82b] transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
-                        Donate a tab to this job
-                    </a>
-                }
-                @if (IsOwner)
-                {
+            @* Archive guard: active in_progress jobs cannot be archived until idle or completed. *@
+            var isActiveInProgress = IsOwner && !jobOverview.ArchivedAt.HasValue && jobOverview.DisplayStatus == "in_progress";
+            var archiveBlockedReason = "Cannot archive while actively in progress";
+            <div class="flex flex-col items-start sm:items-end gap-1.5 sm:shrink-0">
+                <div class="flex flex-wrap items-center gap-3">
                     @if (!jobOverview.ArchivedAt.HasValue)
                     {
-                        @* Archive guard: active in_progress jobs cannot be archived until idle or completed. *@
-                        var isActiveInProgress = jobOverview.DisplayStatus == "in_progress";
-                        var archiveBlockedReason = "Cannot archive while actively in progress";
-                        <div class="flex flex-col items-end gap-1">
+                        <a href="volunteer?jobId=@jobOverview.Id"
+                           class="inline-flex items-center px-4 py-2 rounded-md border border-transparent bg-[#e5b83a] text-[#0b0f14] font-medium text-sm hover:bg-[#f0c54f] active:bg-[#d4a82b] transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
+                            Donate a tab to this job
+                        </a>
+                    }
+                    @if (IsOwner)
+                    {
+                        @if (!jobOverview.ArchivedAt.HasValue)
+                        {
                             <button type="button"
                                     @onclick="() => PromptLifecycleAction(LifecycleAction.Archive)"
                                     disabled="@(isMutating || isActiveInProgress)"
                                     title="@(isActiveInProgress ? archiveBlockedReason : "Move job to Archived")"
-                                    class="px-3 py-2 rounded-md border border-[#2d3b4e] text-[#e6edf3] hover:border-[#e5b83a] hover:text-[#e5b83a] text-sm disabled:opacity-40 disabled:cursor-not-allowed transition-all focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
+                                    class="inline-flex items-center px-3 py-2 rounded-md border border-[#2d3b4e] text-[#e6edf3] hover:border-[#e5b83a] hover:text-[#e5b83a] text-sm disabled:opacity-40 disabled:cursor-not-allowed transition-all focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
                                 Archive
                             </button>
-                            @if (isActiveInProgress)
-                            {
-                                <span class="text-[11px] font-mono text-[#8b9bb4]">@archiveBlockedReason</span>
-                            }
-                        </div>
+                        }
+                        else
+                        {
+                            <button type="button"
+                                    @onclick="() => PromptLifecycleAction(LifecycleAction.Restore)"
+                                    disabled="@isMutating"
+                                    class="inline-flex items-center px-3 py-2 rounded-md border border-[#e5b83a]/40 text-[#e5b83a] hover:bg-[#e5b83a]/10 text-sm disabled:opacity-40 transition-all focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
+                                Restore
+                            </button>
+                            <button type="button"
+                                    @onclick="() => PromptLifecycleAction(LifecycleAction.Delete)"
+                                    disabled="@isMutating"
+                                    class="inline-flex items-center px-3 py-2 rounded-md border border-red-500/30 text-red-400 hover:text-red-300 hover:bg-red-950/20 text-sm disabled:opacity-40 transition-all focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
+                                Delete
+                            </button>
+                        }
                     }
-                    else
-                    {
-                        <button type="button"
-                                @onclick="() => PromptLifecycleAction(LifecycleAction.Restore)"
-                                disabled="@isMutating"
-                                class="px-3 py-2 rounded-md border border-[#e5b83a]/40 text-[#e5b83a] hover:bg-[#e5b83a]/10 text-sm disabled:opacity-40 transition-all focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
-                            Restore
-                        </button>
-                        <button type="button"
-                                @onclick="() => PromptLifecycleAction(LifecycleAction.Delete)"
-                                disabled="@isMutating"
-                                class="px-3 py-2 rounded-md border border-red-500/30 text-red-400 hover:text-red-300 hover:bg-red-950/20 text-sm disabled:opacity-40 transition-all focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
-                            Delete
-                        </button>
-                    }
+                </div>
+                @if (isActiveInProgress)
+                {
+                    <span class="text-[11px] font-mono text-[#8b9bb4] sm:text-right">@archiveBlockedReason</span>
                 }
             </div>
         }
