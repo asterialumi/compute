@@ -312,7 +312,7 @@
                         <!-- Range in monospace & relative creation time -->
                         <div class="flex items-center justify-between gap-3 text-xs font-mono text-[#8b9bb4]">
                             <span class="truncate text-[#e6edf3]/85" title="@job.InputRange">@job.InputRange</span>
-                            <span class="shrink-0" title="@job.CreatedAt.ToLocalTime().ToString("g")">@FormatRelativeTime(job.CreatedAt)</span>
+                            <span class="shrink-0" title="@FormatLocalDateTime(job.CreatedAt)">@FormatRelativeTime(job.CreatedAt)</span>
                         </div>
                     </div>
 
@@ -1089,15 +1089,25 @@
         _ => jobType
     };
 
-    private static string FormatRelativeTime(DateTime utcTime)
+    private static DateTime ToUtcDateTime(DateTime value) => value.Kind switch
     {
-        var elapsed = DateTime.UtcNow - DateTime.SpecifyKind(utcTime, DateTimeKind.Utc);
+        DateTimeKind.Utc => value,
+        DateTimeKind.Local => value.ToUniversalTime(),
+        _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
+    };
+
+    private static string FormatLocalDateTime(DateTime timestamp) =>
+        ToUtcDateTime(timestamp).ToLocalTime().ToString("g");
+
+    private static string FormatRelativeTime(DateTime createdAt)
+    {
+        var createdUtc = ToUtcDateTime(createdAt);
+        var elapsed = DateTime.UtcNow - createdUtc;
         if (elapsed.TotalSeconds < 60) return "just now";
         if (elapsed.TotalMinutes < 60) return $"{(int)elapsed.TotalMinutes}m ago";
         if (elapsed.TotalHours < 24) return $"{(int)elapsed.TotalHours}h ago";
         if (elapsed.TotalDays < 30) return $"{(int)elapsed.TotalDays}d ago";
-        if (elapsed.TotalDays < 365) return $"{(int)(elapsed.TotalDays / 30)}mo ago";
-        return $"{(int)(elapsed.TotalDays / 365)}y ago";
+        return createdUtc.ToLocalTime().ToString("MMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private void ScheduleCardMarkerClear()
