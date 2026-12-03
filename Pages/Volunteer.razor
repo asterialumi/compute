@@ -153,12 +153,16 @@
     private bool isLoopRunning = false;
     private bool isWorking = false;
     private bool isTransitioning = false;
+    private bool stopRequested = false;
+    private bool isDisposed = false;
     private int sessionCompletedCount = 0;
     private int elapsedSeconds = 0;
     private string? errorMessage;
     private string? statusMessage;
 
     private CancellationTokenSource? loopCts;
+    private Task? loopTask;
+    private Task? activeReleaseTask;
     private System.Threading.Timer? elapsedTimer;
 
     protected override async Task OnInitializedAsync()
@@ -166,21 +170,36 @@
         volunteerLabel = await IdentityService.GetVolunteerLabelAsync();
     }
 
-    private async Task StartDonating()
+    private Task StartDonating()
     {
-        if (isLoopRunning || isTransitioning) return;
+        if (isLoopRunning || isTransitioning || isDisposed) return Task.CompletedTask;
 
         isTransitioning = true;
+        stopRequested = false;
         errorMessage = null;
         statusMessage = null;
         isLoopRunning = true;
-        loopCts = new CancellationTokenSource();
-        var token = loopCts.Token;
+
+        var cts = new CancellationTokenSource();
+        loopCts = cts;
         isTransitioning = false;
+
+        loopTask = RunVolunteerLoopAsync(cts);
+        return loopTask;
+    }
+
+    private async Task RunVolunteerLoopAsync(CancellationTokenSource cts)
+    {
+        var token = cts.Token;
 
         try
         {
             activeJob = await ClaimService.GetTargetJobAsync(JobId);
+            if (stopRequested || token.IsCancellationRequested)
+            {
+                return;
+            }
+
             if (activeJob == null)
             {
                 statusMessage = JobId.HasValue
@@ -189,7 +208,7 @@
                 return;
             }
 
-            while (!token.IsCancellationRequested)
+            while (!stopRequested && !token.IsCancellationRequested)
             {
                 if (activeJob == null || activeJob.Status == "completed")
                 {
@@ -200,6 +219,11 @@
                     }
 
                     activeJob = await ClaimService.GetTargetJobAsync(null);
+                    if (stopRequested || token.IsCancellationRequested)
+                    {
+                        break;
+                    }
+
                     if (activeJob == null)
                     {
                         statusMessage = "No claimable chunks remain in any open job.";
@@ -207,10 +231,29 @@
                     }
                 }
 
-                currentChunk = await ClaimService.ClaimNextChunkAsync(activeJob.Id, volunteerLabel);
-                if (currentChunk == null)
+                // Let an in-flight claim finish so we know whether a chunk was claimed and can release it if stopped.
+                var claimed = await ClaimService.ClaimNextChunkAsync(activeJob.Id, volunteerLabel);
+                if (claimed != null)
+                {
+                    currentChunk = claimed;
+                }
+
+                if (stopRequested || token.IsCancellationRequested)
+                {
+                    if (currentChunk != null)
+                    {
+                        await ReleaseCurrentChunkAsync();
+                    }
+                    break;
+                }
+
+                if (claimed == null)
                 {
                     var refreshedJob = await ClaimService.GetTargetJobAsync(activeJob.Id);
+                    if (stopRequested || token.IsCancellationRequested)
+                    {
+                        break;
+                    }
 
                     if (JobId.HasValue)
                     {
@@ -224,6 +267,11 @@
                     if (refreshedJob == null || refreshedJob.Status == "completed")
                     {
                         activeJob = await ClaimService.GetTargetJobAsync(null);
+                        if (stopRequested || token.IsCancellationRequested)
+                        {
+                            break;
+                        }
+
                         if (activeJob != null)
                         {
                             continue;
@@ -236,11 +284,20 @@
                     break;
                 }
 
+                var job = activeJob;
+                var chunk = claimed;
+
                 isWorking = true;
                 elapsedSeconds = 0;
-                StateHasChanged();
+                SafeStateHasChanged();
 
-                await SetTitleSafe($"Compute · Chunk {currentChunk.ChunkIndex} · Job #{currentChunk.JobId}");
+                await SetTitleSafe($"Compute · Chunk {chunk.ChunkIndex} · Job #{chunk.JobId}");
+                if (stopRequested || token.IsCancellationRequested)
+                {
+                    await ReleaseCurrentChunkAsync();
+                    break;
+                }
+
                 StartElapsedTimer();
 
                 string resultData;
@@ -249,15 +306,15 @@
                     resultData = await JS.InvokeAsync<string>(
                         "computeBridge.runChunk",
                         token,
-                        activeJob.JobType,
-                        currentChunk.InputSlice,
-                        activeJob.JobParams);
+                        job.JobType,
+                        chunk.InputSlice,
+                        job.JobParams);
                 }
                 catch (OperationCanceledException)
                 {
                     break;
                 }
-                catch (JSException jsEx) when (jsEx.Message.Contains("WORKER_TERMINATED", StringComparison.Ordinal))
+                catch (JSException jsEx) when (stopRequested || token.IsCancellationRequested || jsEx.Message.Contains("WORKER_TERMINATED", StringComparison.Ordinal))
                 {
                     break;
                 }
@@ -267,24 +324,33 @@
                     isWorking = false;
                 }
 
-                if (token.IsCancellationRequested || currentChunk == null)
+                if (stopRequested || token.IsCancellationRequested)
                 {
                     break;
                 }
 
-                var submitted = await ClaimService.SubmitResultAsync(currentChunk, volunteerLabel, resultData);
+                var submitted = await ClaimService.SubmitResultAsync(chunk, volunteerLabel, resultData);
                 if (submitted)
                 {
-                    currentChunk.Status = "done";
-                    currentChunk.ResultData = resultData;
-                    currentChunk.CompletedAt = DateTime.UtcNow;
-                    justCompletedChunk = currentChunk;
+                    chunk.Status = "done";
+                    chunk.ResultData = resultData;
+                    chunk.CompletedAt = DateTime.UtcNow;
+                    justCompletedChunk = chunk;
                     sessionCompletedCount++;
                 }
 
-                currentChunk = null;
+                if (ReferenceEquals(currentChunk, chunk))
+                {
+                    currentChunk = null;
+                }
+
                 await SetTitleSafe("Compute");
-                StateHasChanged();
+                SafeStateHasChanged();
+
+                if (stopRequested || token.IsCancellationRequested)
+                {
+                    break;
+                }
 
                 await Task.Delay(250, token);
             }
@@ -293,19 +359,35 @@
         {
             // Normal stop
         }
+        catch (JSException jsEx) when (stopRequested || token.IsCancellationRequested || jsEx.Message.Contains("WORKER_TERMINATED", StringComparison.Ordinal))
+        {
+            // Expected stop from worker termination
+        }
         catch (Exception ex)
         {
+            Console.Error.WriteLine($"Volunteer loop error: {ex}");
             errorMessage = $"Volunteer loop error: {ex.Message}";
         }
         finally
         {
             StopElapsedTimer();
             isWorking = false;
+
+            if (currentChunk != null)
+            {
+                await ReleaseCurrentChunkAsync();
+            }
+
             isLoopRunning = false;
-            currentChunk = null;
-            isTransitioning = false;
+            if (ReferenceEquals(loopCts, cts))
+            {
+                loopCts = null;
+            }
+            cts.Dispose();
+            loopTask = null;
+
             await SetTitleSafe("Compute");
-            StateHasChanged();
+            SafeStateHasChanged();
         }
     }
 
@@ -314,23 +396,62 @@
         if (!isLoopRunning || isTransitioning) return;
 
         isTransitioning = true;
-        var chunkToRelease = currentChunk;
-        currentChunk = null;
+        stopRequested = true;
         try
         {
             loopCts?.Cancel();
-            await JS.InvokeVoidAsync("computeBridge.terminateWorker");
-            if (chunkToRelease != null)
+            await TerminateWorkerSafeAsync();
+            await ReleaseCurrentChunkAsync();
+
+            var runningLoop = loopTask;
+            if (runningLoop != null)
             {
-                // Release back to pending immediately; the 2-minute stale-claim rule is the fallback if this fails.
-                await ClaimService.ReleaseChunkAsync(chunkToRelease.Id, volunteerLabel);
+                await runningLoop;
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"StopDonating error: {ex}");
+        }
         finally
         {
             statusMessage = "Stopped volunteering.";
             isTransitioning = false;
+        }
+    }
+
+    private Task ReleaseCurrentChunkAsync()
+    {
+        if (activeReleaseTask != null)
+        {
+            return activeReleaseTask;
+        }
+
+        var chunk = currentChunk;
+        if (chunk == null)
+        {
+            return Task.CompletedTask;
+        }
+
+        var releaseTask = ReleaseChunkAndClearAsync(chunk);
+        activeReleaseTask = releaseTask;
+        return releaseTask;
+    }
+
+    private async Task ReleaseChunkAndClearAsync(WorkChunk chunk)
+    {
+        try
+        {
+            // Release back to pending immediately; the 2-minute stale-claim rule is the fallback if this fails.
+            await ClaimService.ReleaseChunkAsync(chunk.Id, volunteerLabel);
+        }
+        finally
+        {
+            if (ReferenceEquals(currentChunk, chunk))
+            {
+                currentChunk = null;
+            }
+            activeReleaseTask = null;
         }
     }
 
@@ -339,8 +460,13 @@
         StopElapsedTimer();
         elapsedTimer = new System.Threading.Timer(async _ =>
         {
+            if (isDisposed) return;
             elapsedSeconds++;
-            await InvokeAsync(StateHasChanged);
+            try
+            {
+                await InvokeAsync(SafeStateHasChanged);
+            }
+            catch { }
         }, null, 1000, 1000);
     }
 
@@ -348,6 +474,23 @@
     {
         elapsedTimer?.Dispose();
         elapsedTimer = null;
+    }
+
+    private void SafeStateHasChanged()
+    {
+        if (!isDisposed)
+        {
+            StateHasChanged();
+        }
+    }
+
+    private async Task TerminateWorkerSafeAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("computeBridge.terminateWorker");
+        }
+        catch { }
     }
 
     private async Task SetTitleSafe(string title)
@@ -361,25 +504,14 @@
 
     public async ValueTask DisposeAsync()
     {
-        var chunkToRelease = currentChunk;
-        currentChunk = null;
-
+        isDisposed = true;
+        stopRequested = true;
         loopCts?.Cancel();
-        loopCts?.Dispose();
-        loopCts = null;
         StopElapsedTimer();
 
-        try
-        {
-            await JS.InvokeVoidAsync("computeBridge.terminateWorker");
-            await JS.InvokeVoidAsync("setDocumentTitle", "Compute");
-        }
-        catch { }
-
-        if (chunkToRelease != null)
-        {
-            // Best-effort release when leaving Donate inside the app; closed tabs rely on the 2-minute stale rule.
-            await ClaimService.ReleaseChunkAsync(chunkToRelease.Id, volunteerLabel);
-        }
+        await TerminateWorkerSafeAsync();
+        await SetTitleSafe("Compute");
+        // Best-effort release when leaving Donate inside the app; closed tabs rely on the 2-minute stale rule.
+        await ReleaseCurrentChunkAsync();
     }
 }
