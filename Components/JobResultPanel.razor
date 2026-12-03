@@ -27,7 +27,7 @@
             <select aria-label="Export format"
                     @bind="selectedFormat"
                     disabled="@isExporting"
-                    class="font-mono text-xs rounded border border-[#222d3b] bg-[#0b0f14] px-2.5 py-1.5 text-[#e6edf3] focus:border-[#e5b83a] focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
+                    class="font-mono text-xs rounded border border-[#222d3b] bg-[#0b0f14] px-2.5 py-1.5 text-[#e6edf3] focus:border-[#e5b83a]">
                 <option value="json">json</option>
                 <option value="csv">csv</option>
                 <option value="plaintext">plaintext</option>
@@ -35,7 +35,7 @@
             <button type="button"
                     @onclick="ExportAsync"
                     disabled="@(isExporting || Chunks.Count == 0)"
-                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#2d3b4e] bg-[#17202a] text-xs font-mono text-[#e6edf3] hover:border-[#e5b83a] hover:text-[#e5b83a] disabled:opacity-40 transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
+                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#2d3b4e] bg-[#17202a] text-xs font-mono text-[#e6edf3] hover:border-[#e5b83a] hover:text-[#e5b83a] disabled:opacity-40 transition-colors">
                 <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
                     <path d="M8 2.5v7.5m0 0L5 7m3 3l3-3M3 12.5h10" stroke-linecap="round" stroke-linejoin="round" />
                 </svg>

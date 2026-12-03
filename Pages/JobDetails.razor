@@ -53,7 +53,7 @@
                     @if (!jobOverview.ArchivedAt.HasValue)
                     {
                         <a href="volunteer?jobId=@jobOverview.Id"
-                           class="inline-flex items-center px-4 py-2 rounded-md border border-transparent bg-[#e5b83a] text-[#0b0f14] font-medium text-sm hover:bg-[#f0c54f] active:bg-[#d4a82b] transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
+                           class="inline-flex items-center px-4 py-2 rounded-md border border-transparent bg-[#e5b83a] text-[#0b0f14] font-medium text-sm hover:bg-[#f0c54f] active:bg-[#d4a82b] transition-colors">
                             Donate a tab to this job
                         </a>
                     }
@@ -65,7 +65,7 @@
                                     @onclick="() => PromptLifecycleAction(LifecycleAction.Archive)"
                                     disabled="@(isMutating || isActiveInProgress)"
                                     title="@(isActiveInProgress ? archiveBlockedReason : "Move job to Archived")"
-                                    class="inline-flex items-center px-3 py-2 rounded-md border border-[#2d3b4e] text-[#e6edf3] hover:border-[#e5b83a] hover:text-[#e5b83a] text-sm disabled:opacity-40 disabled:cursor-not-allowed transition-all focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
+                                    class="inline-flex items-center px-3 py-2 rounded-md border border-[#2d3b4e] text-[#e6edf3] hover:border-[#e5b83a] hover:text-[#e5b83a] text-sm disabled:opacity-40 transition-all">
                                 Archive
                             </button>
                         }
@@ -74,13 +74,13 @@
                             <button type="button"
                                     @onclick="() => PromptLifecycleAction(LifecycleAction.Restore)"
                                     disabled="@isMutating"
-                                    class="inline-flex items-center px-3 py-2 rounded-md border border-[#e5b83a]/40 text-[#e5b83a] hover:bg-[#e5b83a]/10 text-sm disabled:opacity-40 transition-all focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
+                                    class="inline-flex items-center px-3 py-2 rounded-md border border-[#e5b83a]/40 text-[#e5b83a] hover:bg-[#e5b83a]/10 text-sm disabled:opacity-40 transition-all">
                                 Restore
                             </button>
                             <button type="button"
                                     @onclick="() => PromptLifecycleAction(LifecycleAction.Delete)"
                                     disabled="@isMutating"
-                                    class="inline-flex items-center px-3 py-2 rounded-md border border-red-500/30 text-red-400 hover:text-red-300 hover:bg-red-950/20 text-sm disabled:opacity-40 transition-all focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
+                                    class="inline-flex items-center px-3 py-2 rounded-md border border-red-500/30 text-red-400 hover:text-red-300 hover:bg-red-950/20 text-sm disabled:opacity-40 transition-all">
                                 Delete
                             </button>
                         }
@@ -242,7 +242,7 @@
                                 @onclick="() => selectedChunk = chunk"
                                 title="@tooltip"
                                 aria-label="@tooltip"
-                                class="h-14 w-full rounded-md border px-2.5 py-1.5 flex flex-col items-start justify-between font-mono text-left transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#e5b83a] @cellClasses @changedClass @(isSelected ? "ring-2 ring-white ring-offset-2 ring-offset-[#0b0f14]" : "")">
+                                class="h-14 w-full rounded-md border px-2.5 py-1.5 flex flex-col items-start justify-between font-mono text-left transition-all @cellClasses @changedClass @(isSelected ? "ring-2 ring-white ring-offset-2 ring-offset-[#0b0f14]" : "")">
                             <span class="text-[10px] leading-none opacity-75">#@chunk.ChunkIndex</span>
                             <span class="text-sm font-bold leading-tight truncate w-full tabular-nums">@cellValue</span>
                         </button>
@@ -254,7 +254,7 @@
                                 @onclick="() => selectedChunk = chunk"
                                 title="@tooltip"
                                 aria-label="@tooltip"
-                                class="h-9 w-full rounded-md border flex items-center justify-center p-1 font-mono text-[11px] font-medium transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#e5b83a] @cellClasses @changedClass @(isSelected ? "ring-2 ring-white ring-offset-2 ring-offset-[#0b0f14]" : "")">
+                                class="h-9 w-full rounded-md border flex items-center justify-center p-1 font-mono text-[11px] font-medium transition-all @cellClasses @changedClass @(isSelected ? "ring-2 ring-white ring-offset-2 ring-offset-[#0b0f14]" : "")">
                             <span>#@chunk.ChunkIndex</span>
                         </button>
                     }

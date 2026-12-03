@@ -25,7 +25,7 @@
         </div>
         <div>
             <button @onclick="() => showCreateModal = true"
-                    class="px-4 py-2 rounded-md bg-[#e5b83a] text-[#0b0f14] font-medium text-sm hover:bg-[#f0c54f] active:bg-[#d4a82b] transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
+                    class="px-4 py-2 rounded-md bg-[#e5b83a] text-[#0b0f14] font-medium text-sm hover:bg-[#f0c54f] active:bg-[#d4a82b] transition-colors">
                 Post new job
             </button>
         </div>
@@ -54,14 +54,14 @@
                     role="tab"
                     aria-selected="@(!isArchivedView)"
                     @onclick="() => SwitchTabAsync(false)"
-                    class="px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50 @(!isArchivedView ? "border-[#e5b83a] text-[#e6edf3]" : "border-transparent text-[#8b9bb4] hover:text-[#e6edf3]")">
+                    class="px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors @(!isArchivedView ? "border-[#e5b83a] text-[#e6edf3]" : "border-transparent text-[#8b9bb4] hover:text-[#e6edf3]")">
                 Active
             </button>
             <button type="button"
                     role="tab"
                     aria-selected="@isArchivedView"
                     @onclick="() => SwitchTabAsync(true)"
-                    class="px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50 @(isArchivedView ? "border-[#e5b83a] text-[#e6edf3]" : "border-transparent text-[#8b9bb4] hover:text-[#e6edf3]")">
+                    class="px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors @(isArchivedView ? "border-[#e5b83a] text-[#e6edf3]" : "border-transparent text-[#8b9bb4] hover:text-[#e6edf3]")">
                 Archived
             </button>
         </div>
@@ -79,13 +79,13 @@
                        value="@searchText"
                        @oninput="OnSearchInput"
                        placeholder="Search titles..."
-                       class="w-full rounded-md border border-[#222d3b] bg-[#0b0f14] pl-9 pr-8 py-1.5 text-sm text-[#e6edf3] placeholder-[#8b9bb4]/50 focus:border-[#e5b83a] focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/40" />
+                       class="w-full rounded-md border border-[#222d3b] bg-[#0b0f14] pl-9 pr-8 py-1.5 text-sm text-[#e6edf3] placeholder-[#8b9bb4]/50 focus:border-[#e5b83a]" />
                 @if (!string.IsNullOrEmpty(searchText))
                 {
                     <button type="button"
                             @onclick="ClearSearchAsync"
                             aria-label="Clear search"
-                            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8b9bb4] hover:text-[#e6edf3] focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50 rounded">
+                            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8b9bb4] hover:text-[#e6edf3] rounded">
                         <svg class="w-4 h-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
                             <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke-linecap="round" />
                         </svg>
@@ -98,7 +98,7 @@
                 <select id="filter-job-type"
                         value="@selectedType"
                         @onchange="OnTypeFilterChanged"
-                        class="rounded-md border border-[#222d3b] bg-[#0b0f14] px-2.5 py-1.5 text-sm text-[#e6edf3] focus:border-[#e5b83a] focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/40">
+                        class="rounded-md border border-[#222d3b] bg-[#0b0f14] px-2.5 py-1.5 text-sm text-[#e6edf3] focus:border-[#e5b83a]">
                     <option value="">All types</option>
                     <option value="count_primes">Count primes</option>
                     <option value="collatz_longest">Collatz longest chain</option>
@@ -111,7 +111,7 @@
                 <select id="filter-job-state"
                         value="@selectedState"
                         @onchange="OnStateFilterChanged"
-                        class="rounded-md border border-[#222d3b] bg-[#0b0f14] px-2.5 py-1.5 text-sm text-[#e6edf3] focus:border-[#e5b83a] focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/40">
+                        class="rounded-md border border-[#222d3b] bg-[#0b0f14] px-2.5 py-1.5 text-sm text-[#e6edf3] focus:border-[#e5b83a]">
                     <option value="">All states</option>
                     <option value="open">Open</option>
                     <option value="in_progress">In progress</option>
@@ -124,7 +124,7 @@
                     role="switch"
                     aria-checked="@onlyMine"
                     @onclick="ToggleOnlyMineAsync"
-                    class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/40 @(onlyMine ? "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a]" : "border-[#222d3b] bg-[#0b0f14] text-[#8b9bb4] hover:text-[#e6edf3]")">
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-sm transition-colors @(onlyMine ? "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a]" : "border-[#222d3b] bg-[#0b0f14] text-[#8b9bb4] hover:text-[#e6edf3]")">
                 @if (onlyMine)
                 {
                     <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
@@ -138,7 +138,7 @@
             {
                 <button type="button"
                         @onclick="ClearFiltersAsync"
-                        class="px-2.5 py-1.5 rounded-md border border-[#2d3b4e] text-xs font-mono text-[#8b9bb4] hover:text-[#e6edf3] hover:border-[#e5b83a]/50 transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/40">
+                        class="px-2.5 py-1.5 rounded-md border border-[#2d3b4e] text-xs font-mono text-[#8b9bb4] hover:text-[#e6edf3] hover:border-[#e5b83a]/50 transition-colors">
                     Clear filters
                 </button>
             }
@@ -188,7 +188,7 @@
                 <div class="pt-2">
                     <button type="button"
                             @onclick="ClearFiltersAsync"
-                            class="px-3.5 py-1.5 rounded-md border border-[#2d3b4e] bg-[#11171e] text-xs font-mono text-[#e6edf3] hover:border-[#e5b83a] hover:text-[#e5b83a] transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/40">
+                            class="px-3.5 py-1.5 rounded-md border border-[#2d3b4e] bg-[#11171e] text-xs font-mono text-[#e6edf3] hover:border-[#e5b83a] hover:text-[#e5b83a] transition-colors">
                         Clear filters
                     </button>
                 </div>
@@ -205,7 +205,7 @@
                 <div class="pt-2">
                     <button type="button"
                             @onclick="() => showCreateModal = true"
-                            class="px-4 py-2 rounded-md bg-[#e5b83a] text-[#0b0f14] font-medium text-xs hover:bg-[#f0c54f] transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
+                            class="px-4 py-2 rounded-md bg-[#e5b83a] text-[#0b0f14] font-medium text-xs hover:bg-[#f0c54f] transition-colors">
                         Post new job
                     </button>
                 </div>
@@ -232,7 +232,7 @@
                         <div class="flex items-start justify-between gap-2">
                             <h2 class="min-w-0 flex-1">
                                 <a href="jobs/@job.Id"
-                                   class="block text-lg font-semibold text-[#e6edf3] hover:text-[#e5b83a] transition-colors leading-snug break-words focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50 rounded after:absolute after:inset-0 after:content-['']">
+                                   class="block text-lg font-semibold text-[#e6edf3] hover:text-[#e5b83a] transition-colors leading-snug break-words rounded after:absolute after:inset-0 after:content-['']">
                                     @job.Title
                                 </a>
                             </h2>
@@ -325,7 +325,7 @@
                                 {
                                     <button type="button"
                                             @onclick="() => DonateToJob(job.Id)"
-                                            class="px-3 py-1.5 rounded-md bg-[#e5b83a] text-[#0b0f14] text-xs font-medium hover:bg-[#f0c54f] active:bg-[#d4a82b] transition-colors focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
+                                            class="px-3 py-1.5 rounded-md bg-[#e5b83a] text-[#0b0f14] text-xs font-medium hover:bg-[#f0c54f] active:bg-[#d4a82b] transition-colors">
                                         Donate
                                     </button>
                                 }
@@ -346,7 +346,7 @@
                                                 disabled="@(isMutating || isActiveInProgress)"
                                                 title="@(isActiveInProgress ? archiveBlockedReason : "Move job to Archived")"
                                                 aria-label="@(isActiveInProgress ? $"Archive disabled: {archiveBlockedReason}" : $"Archive job {job.Id}")"
-                                                class="px-2.5 py-1 rounded border border-[#2d3b4e] text-[#8b9bb4] hover:text-[#e6edf3] hover:border-[#e5b83a]/50 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/40">
+                                                class="px-2.5 py-1 rounded border border-[#2d3b4e] text-[#8b9bb4] hover:text-[#e6edf3] hover:border-[#e5b83a]/50 disabled:opacity-40 transition-opacity">
                                             Archive
                                         </button>
                                     }
@@ -355,13 +355,13 @@
                                         <button type="button"
                                                 @onclick="() => PromptAction(job, LifecycleAction.Restore)"
                                                 disabled="@isMutating"
-                                                class="px-2.5 py-1 rounded border border-[#e5b83a]/40 text-[#e5b83a] hover:bg-[#e5b83a]/10 disabled:opacity-40 transition-opacity focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/40">
+                                                class="px-2.5 py-1 rounded border border-[#e5b83a]/40 text-[#e5b83a] hover:bg-[#e5b83a]/10 disabled:opacity-40 transition-opacity">
                                             Restore
                                         </button>
                                         <button type="button"
                                                 @onclick="() => PromptAction(job, LifecycleAction.Delete)"
                                                 disabled="@isMutating"
-                                                class="px-2.5 py-1 rounded border border-red-500/30 text-red-400 hover:text-red-300 hover:bg-red-950/20 disabled:opacity-40 transition-opacity focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/40">
+                                                class="px-2.5 py-1 rounded border border-red-500/30 text-red-400 hover:text-red-300 hover:bg-red-950/20 disabled:opacity-40 transition-opacity">
                                             Delete
                                         </button>
                                     }
@@ -384,7 +384,7 @@
                             @onclick="() => GoToPageAsync(currentPage - 1)"
                             disabled="@(isLoading || currentPage <= 1)"
                             aria-label="Previous page"
-                            class="px-3 py-1.5 rounded-md border border-[#222d3b] bg-[#11171e] text-[#e6edf3] hover:border-[#2d3b4e] disabled:opacity-40 disabled:cursor-not-allowed transition-opacity focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/40">
+                            class="px-3 py-1.5 rounded-md border border-[#222d3b] bg-[#11171e] text-[#e6edf3] hover:border-[#2d3b4e] disabled:opacity-40 transition-opacity">
                         Previous
                     </button>
                     <span class="px-2 tabular-nums">Page @currentPage of @TotalPages</span>
@@ -392,7 +392,7 @@
                             @onclick="() => GoToPageAsync(currentPage + 1)"
                             disabled="@(isLoading || currentPage >= TotalPages)"
                             aria-label="Next page"
-                            class="px-3 py-1.5 rounded-md border border-[#222d3b] bg-[#11171e] text-[#e6edf3] hover:border-[#2d3b4e] disabled:opacity-40 disabled:cursor-not-allowed transition-opacity focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/40">
+                            class="px-3 py-1.5 rounded-md border border-[#222d3b] bg-[#11171e] text-[#e6edf3] hover:border-[#2d3b4e] disabled:opacity-40 transition-opacity">
                         Next
                     </button>
                 </div>
@@ -421,7 +421,7 @@
                     <div>
                         <label class="block text-xs font-medium text-[#8b9bb4] mb-1">Job Type</label>
                         <select value="@newJobType" @onchange="OnJobTypeChanged"
-                                class="w-full font-mono rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] focus:border-[#e5b83a] focus:outline-none">
+                                class="w-full font-mono rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] focus:border-[#e5b83a]">
                             <option value="count_primes">count_primes — Count Primes (Segmented Sieve)</option>
                             <option value="collatz_longest">collatz_longest — Collatz Longest Chain</option>
                             <option value="hash_search">hash_search — SHA-256 Prefix Search</option>
@@ -431,7 +431,7 @@
                     <div>
                         <label class="block text-xs font-medium text-[#8b9bb4] mb-1">Job Title</label>
                         <input @bind="newJobTitle" placeholder="e.g. SHA-256 prefix search (0000)"
-                               class="w-full rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] placeholder-[#8b9bb4]/40 focus:border-[#e5b83a] focus:outline-none" />
+                               class="w-full rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] placeholder-[#8b9bb4]/40 focus:border-[#e5b83a]" />
                     </div>
 
                     @if (newJobType == "hash_search")
@@ -440,12 +440,12 @@
                             <div>
                                 <label class="block text-xs font-medium text-[#8b9bb4] mb-1">Seed</label>
                                 <input @bind="newHashSeed" placeholder="compute"
-                                       class="w-full font-mono rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] placeholder-[#8b9bb4]/40 focus:border-[#e5b83a] focus:outline-none" />
+                                       class="w-full font-mono rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] placeholder-[#8b9bb4]/40 focus:border-[#e5b83a]" />
                             </div>
                             <div>
                                 <label class="block text-xs font-medium text-[#8b9bb4] mb-1">Hex Prefix</label>
                                 <input @bind="newHashPrefix" placeholder="0000"
-                                       class="w-full font-mono rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] placeholder-[#8b9bb4]/40 focus:border-[#e5b83a] focus:outline-none" />
+                                       class="w-full font-mono rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] placeholder-[#8b9bb4]/40 focus:border-[#e5b83a]" />
                             </div>
                         </div>
                     }
@@ -456,12 +456,12 @@
                                 @(newJobType == "hash_search" ? "Nonce Range" : "Input Range")
                             </label>
                             <input @bind="newJobRange" @bind:event="oninput" placeholder="e.g. 2..1000000 or 0x0..0xFFFFF"
-                                   class="w-full font-mono rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] placeholder-[#8b9bb4]/40 focus:border-[#e5b83a] focus:outline-none" />
+                                   class="w-full font-mono rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] placeholder-[#8b9bb4]/40 focus:border-[#e5b83a]" />
                         </div>
                         <div>
                             <label class="block text-xs font-medium text-[#8b9bb4] mb-1">Output Format</label>
                             <select @bind="newJobOutputFormat"
-                                    class="w-full font-mono rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] focus:border-[#e5b83a] focus:outline-none">
+                                    class="w-full font-mono rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] focus:border-[#e5b83a]">
                                 <option value="json">json</option>
                                 <option value="csv">csv</option>
                                 <option value="binary">binary</option>
@@ -473,7 +473,7 @@
                     <div>
                         <label class="block text-xs font-medium text-[#8b9bb4] mb-1">Chunks Count (1–500)</label>
                         <input @bind="newJobChunkCount" @bind:event="oninput" type="number" min="1" max="500"
-                               class="w-full font-mono rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] focus:border-[#e5b83a] focus:outline-none" />
+                               class="w-full font-mono rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] focus:border-[#e5b83a]" />
                     </div>
 
                     <div class="text-xs text-[#8b9bb4] font-mono bg-[#0b0f14] p-2.5 rounded border border-[#222d3b] space-y-1">

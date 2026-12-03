@@ -25,6 +25,34 @@
     font-family: ui-monospace, SFMono-Regular, "Geist Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   }
 
+  /* Global pointer cursor for interactive controls and not-allowed for disabled states. */
+  button:not(:disabled):not([aria-disabled="true"]),
+  [role="button"]:not(:disabled):not([aria-disabled="true"]),
+  a[href]:not([aria-disabled="true"]),
+  select:not(:disabled):not([aria-disabled="true"]),
+  summary,
+  label[for],
+  input[type="checkbox"]:not(:disabled):not([aria-disabled="true"]),
+  input[type="radio"]:not(:disabled):not([aria-disabled="true"]),
+  input[type="range"]:not(:disabled):not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  :disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
+  /* Keyboard-only focus ring: clean mouse clicks, crisp amber ring on Tab navigation. */
+  :where(a, button, [role="button"], [role="tab"], [role="switch"], select, input, textarea, summary, [tabindex]:not([tabindex="-1"])):focus {
+    outline: none;
+  }
+
+  :where(a, button, [role="button"], [role="tab"], [role="switch"], select, input, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible {
+    outline: 2px solid var(--firefly-amber);
+    outline-offset: 2px;
+  }
+
   /* Keep FocusOnNavigate accessibility while hiding the visible ring on page headings. */
   h1[tabindex="-1"]:focus,
   h1[tabindex="-1"]:focus-visible {
