@@ -10,6 +10,7 @@
 @inject JobLifecycleService LifecycleService
 @inject VisibilityPoller Poller
 @inject ToastService Toasts
+@inject IJSRuntime JS
 @implements IAsyncDisposable
 
 <div class="space-y-8">
@@ -419,285 +420,292 @@
     <!-- Create Job Modal -->
     <ModalDialog IsOpen="@showCreateModal"
                  Title="Post Compute Job"
-                 MaxWidthClass="max-w-xl"
+                 MaxWidthClass="max-w-2xl"
                  IsBusy="@isSaving"
                  CloseOnBackdropClick="@(!HasUnsavedPostJobChanges())"
                  OnClose="CloseCreateModal">
         <ChildContent>
-            <div class="space-y-4">
+            <div class="space-y-2.5">
                 @{
                     var rangeValid = TryGetValidatedRange(out _, out _, out var rangeTotal, out var rangeValidationError);
                     var isRangeFieldsInvalid = !rangeValid;
                 }
                 @if (!string.IsNullOrEmpty(modalErrorMessage))
                 {
-                    <div class="p-3 rounded-md border border-red-500/30 bg-red-950/30 text-red-300 text-xs" role="alert">
+                    <div class="p-2.5 rounded-md border border-red-500/30 bg-red-950/30 text-red-300 text-xs" role="alert">
                         @modalErrorMessage
                     </div>
                 }
 
-                    <div>
-                        <span id="post-job-type-label" class="block text-xs font-medium text-[#8b9bb4] mb-1.5">Job Type</span>
-                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5" role="radiogroup" aria-labelledby="post-job-type-label">
-                            @foreach (var option in JobTypeOptions)
-                            {
-                                var isSelected = newJobType == option.Id;
-                                <button type="button"
-                                        role="radio"
-                                        aria-checked="@isSelected"
-                                        disabled="@isSaving"
-                                        @onclick="() => SelectJobType(option.Id)"
-                                        class="w-full text-left rounded-md border p-3 flex flex-col justify-between gap-2 transition-colors disabled:opacity-45 @(isSelected ? "border-[#e5b83a] bg-[#e5b83a]/10" : "border-[#222d3b] bg-[#0b0f14] hover:border-[#2d3b4e]")">
-                                    <div class="flex items-center justify-between gap-2">
-                                        <span class="inline-flex items-center gap-1.5 text-sm font-medium @(isSelected ? "text-[#e5b83a]" : "text-[#e6edf3]")">
-                                            @if (option.Id == "count_primes")
-                                            {
-                                                <svg class="w-4 h-4 shrink-0 text-[#e5b83a]" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                                                    <path d="M5.5 2.5v11M10.5 2.5v11M2.5 5.5h11M2.5 10.5h11" stroke-linecap="round" />
-                                                </svg>
-                                            }
-                                            else if (option.Id == "collatz_longest")
-                                            {
-                                                <svg class="w-4 h-4 shrink-0 text-[#e5b83a]" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                                                    <path d="M2.5 11.5L6 6.5l3.5 3 4-5.5" stroke-linecap="round" stroke-linejoin="round" />
-                                                    <path d="M11 4h2.5v2.5" stroke-linecap="round" stroke-linejoin="round" />
-                                                </svg>
-                                            }
-                                            else
-                                            {
-                                                <svg class="w-4 h-4 shrink-0 text-[#e5b83a]" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                                                    <circle cx="5.5" cy="8" r="2.75" />
-                                                    <path d="M8.25 8h5.25M11.5 8v2.25M13.5 8v1.5" stroke-linecap="round" />
-                                                </svg>
-                                            }
-                                            <span>@option.Name</span>
-                                        </span>
-                                        <span class="w-4 h-4 rounded-full shrink-0 inline-flex items-center justify-center border @(isSelected ? "border-[#e5b83a] bg-[#e5b83a] text-[#0b0f14]" : "border-[#2d3b4e] bg-transparent")" aria-hidden="true">
-                                            @if (isSelected)
-                                            {
-                                                <svg class="w-2.5 h-2.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.5">
-                                                    <path d="M3.5 8.5l3 3 6-6.5" stroke-linecap="round" stroke-linejoin="round" />
-                                                </svg>
-                                            }
-                                        </span>
-                                    </div>
-                                    <span class="text-xs text-[#8b9bb4] leading-snug">@option.Description</span>
-                                </button>
-                            }
-                        </div>
+                <div>
+                    <span id="post-job-type-label" class="block text-xs font-medium text-[#8b9bb4] mb-1">Job Type</span>
+                    <div class="type-card-strip" role="radiogroup" aria-labelledby="post-job-type-label">
+                        @for (int i = 0; i < JobTypeOptions.Length; i++)
+                        {
+                            var idx = i;
+                            var option = JobTypeOptions[idx];
+                            var isSelected = newJobType == option.Id;
+                            <button type="button"
+                                    @ref="jobTypeCardRefs[option.Id]"
+                                    role="radio"
+                                    aria-checked="@isSelected"
+                                    tabindex="@(isSelected ? 0 : -1)"
+                                    disabled="@isSaving"
+                                    @onclick="() => SelectJobType(option.Id)"
+                                    @onkeydown="(e) => OnJobTypeKeyDownAsync(e, idx)"
+                                    @onfocus="() => ScrollJobTypeCardIntoViewAsync(option.Id)"
+                                    class="type-card-item text-left rounded-md border p-2.5 flex flex-col justify-start items-start gap-1 transition-colors disabled:opacity-45 @(isSelected ? "border-[#e5b83a] bg-[#e5b83a]/10" : "border-[#222d3b] bg-[#0b0f14] hover:border-[#2d3b4e]")">
+                                <div class="flex items-center justify-between gap-2 w-full min-w-0">
+                                    <span class="inline-flex items-center gap-1.5 min-w-0 text-sm font-medium @(isSelected ? "text-[#e5b83a]" : "text-[#e6edf3]")">
+                                        @if (option.Id == "count_primes")
+                                        {
+                                            <svg class="w-4 h-4 shrink-0 text-[#e5b83a]" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                                                <path d="M5.5 2.5v11M10.5 2.5v11M2.5 5.5h11M2.5 10.5h11" stroke-linecap="round" />
+                                            </svg>
+                                        }
+                                        else if (option.Id == "collatz_longest")
+                                        {
+                                            <svg class="w-4 h-4 shrink-0 text-[#e5b83a]" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                                                <path d="M2.5 11.5L6 6.5l3.5 3 4-5.5" stroke-linecap="round" stroke-linejoin="round" />
+                                                <path d="M11 4h2.5v2.5" stroke-linecap="round" stroke-linejoin="round" />
+                                            </svg>
+                                        }
+                                        else
+                                        {
+                                            <svg class="w-4 h-4 shrink-0 text-[#e5b83a]" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                                                <circle cx="5.5" cy="8" r="2.75" />
+                                                <path d="M8.25 8h5.25M11.5 8v2.25M13.5 8v1.5" stroke-linecap="round" />
+                                            </svg>
+                                        }
+                                        <span class="truncate whitespace-nowrap">@option.Name</span>
+                                    </span>
+                                    <span class="w-4 h-4 rounded-full shrink-0 inline-flex items-center justify-center border @(isSelected ? "border-[#e5b83a] bg-[#e5b83a] text-[#0b0f14]" : "border-[#2d3b4e] bg-transparent")" aria-hidden="true">
+                                        @if (isSelected)
+                                        {
+                                            <svg class="w-2.5 h-2.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.5">
+                                                <path d="M3.5 8.5l3 3 6-6.5" stroke-linecap="round" stroke-linejoin="round" />
+                                            </svg>
+                                        }
+                                    </span>
+                                </div>
+                                <span class="text-xs text-[#8b9bb4] leading-snug">@option.Description</span>
+                            </button>
+                        }
                     </div>
+                </div>
 
-                    <div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="sm:col-span-2">
                         <label for="post-job-title" class="block text-xs font-medium text-[#8b9bb4] mb-1">Job Title</label>
                         <input id="post-job-title" @bind="newJobTitle" @bind:event="oninput" placeholder="e.g. SHA-256 prefix search (0000)"
                                class="field w-full px-3" />
                     </div>
-
-                    @if (newJobType == "hash_search")
-                    {
-                        var hashValidationError = GetHashValidationError();
-                        var seedInvalid = string.IsNullOrWhiteSpace(newHashSeed);
-                        var prefixError = GetHashPrefixError();
-                        var prefixValid = prefixError == null;
-                        var trimmedPrefix = newHashPrefix.Trim();
-                        <div class="space-y-2">
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div>
-                                    <label for="post-hash-seed" class="block text-xs font-medium text-[#8b9bb4] mb-1">Seed</label>
-                                    <input id="post-hash-seed"
-                                           @bind="newHashSeed"
-                                           @bind:event="oninput"
-                                           disabled="@isSaving"
-                                           aria-invalid="@(seedInvalid ? "true" : null)"
-                                           placeholder="compute"
-                                           class="field w-full px-3 font-mono @(seedInvalid ? "border-red-500/60" : "")" />
-                                </div>
-                                <div>
-                                    <label for="post-hash-prefix" class="block text-xs font-medium text-[#8b9bb4] mb-1">
-                                        Hex Prefix (1–@MaxHashPrefixLength)
-                                    </label>
-                                    <input id="post-hash-prefix"
-                                           @bind="newHashPrefix"
-                                           @bind:event="oninput"
-                                           disabled="@isSaving"
-                                           aria-invalid="@(!prefixValid ? "true" : null)"
-                                           placeholder="0000"
-                                           class="field w-full px-3 font-mono @(!prefixValid ? "border-red-500/60" : "")" />
-                                </div>
-                            </div>
-
-                            <div class="min-h-[3.5rem] text-xs font-mono bg-[#0b0f14] p-2.5 rounded border border-[#222d3b] space-y-1">
-                                @if (hashValidationError != null)
-                                {
-                                    <p class="text-red-300" role="alert">@hashValidationError</p>
-                                    <p class="text-[#8b9bb4]/75">Enter a seed and 1–@MaxHashPrefixLength hex digits (0–9, a–f).</p>
-                                }
-                                else
-                                {
-                                    var expectedTries = GetExpectedHashTries(trimmedPrefix.Length);
-                                    var matchChance = rangeValid ? ComputeHashMatchChance(rangeTotal, expectedTries) : 0.0;
-                                    var isRangeTooSmall = rangeValid && rangeTotal < expectedTries / 4.0;
-                                    <p class="text-[#8b9bb4]">
-                                        Expected tries: ~@expectedTries.ToString("N0", CultureInfo.InvariantCulture)
-                                        @if (rangeValid)
-                                        {
-                                            <span> · match chance: @FormatMatchChance(matchChance)</span>
-                                        }
-                                    </p>
-                                    @if (isRangeTooSmall)
-                                    {
-                                        <p class="text-[#e5b83a]">
-                                            Warning: Range is far smaller than expected tries; a match is unlikely.
-                                        </p>
-                                    }
-                                    else
-                                    {
-                                        <p class="text-[#8b9bb4]/80">
-                                            All chunks run to find the lowest matching nonce.
-                                        </p>
-                                    }
-                                }
-                            </div>
-                        </div>
-                    }
-
-                    <div class="space-y-2">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <span class="text-xs font-medium text-[#8b9bb4]">
-                                @(newJobType == "hash_search" ? "Nonce Range" : "Input Range")
-                            </span>
-                            <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Range presets">
-                                @foreach (var preset in RangePresets)
-                                {
-                                    var isPresetActive = IsPresetActive(preset.Value);
-                                    <button type="button"
-                                            @onclick="() => ApplyRangePreset(preset.Value)"
-                                            disabled="@isSaving"
-                                            aria-pressed="@isPresetActive"
-                                            class="btn @(isPresetActive ? "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a] hover:bg-[#e5b83a]/15" : "btn-secondary") px-2.5 text-xs font-mono">
-                                        <span class="inline-block h-1.5 w-1.5 rounded-full @(isPresetActive ? "bg-[#e5b83a]" : "bg-[#2d3b4e]")" aria-hidden="true"></span>
-                                        <span>@preset.Label</span>
-                                    </button>
-                                }
-                            </div>
-                        </div>
-
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                                <label for="post-job-from" class="block text-xs font-medium text-[#8b9bb4] mb-1">From</label>
-                                <input id="post-job-from"
-                                       type="text"
-                                       inputmode="numeric"
-                                       value="@newJobFromInput"
-                                       @oninput="OnFromInput"
-                                       @onblur="OnFromBlur"
-                                       disabled="@isSaving"
-                                       aria-invalid="@(isRangeFieldsInvalid ? "true" : null)"
-                                       placeholder="@RangeParser.FormatBound(RangeParser.GetDefaultFrom(newJobType))"
-                                       class="field w-full px-3 font-mono @(isRangeFieldsInvalid ? "border-red-500/60" : "")" />
-                            </div>
-                            <div>
-                                <label for="post-job-to" class="block text-xs font-medium text-[#8b9bb4] mb-1">To</label>
-                                <input id="post-job-to"
-                                       type="text"
-                                       inputmode="numeric"
-                                       value="@newJobToInput"
-                                       @oninput="OnToInput"
-                                       @onblur="OnToBlur"
-                                       disabled="@isSaving"
-                                       aria-invalid="@(isRangeFieldsInvalid ? "true" : null)"
-                                       placeholder="@RangeParser.FormatBound(RangeParser.GetDefaultTo(newJobType))"
-                                       class="field w-full px-3 font-mono @(isRangeFieldsInvalid ? "border-red-500/60" : "")" />
-                            </div>
-                        </div>
-
-                        <div class="min-h-[2.25rem] flex items-start text-xs font-mono">
-                            @if (rangeValid)
-                            {
-                                <span class="text-[#8b9bb4]">
-                                    @(rangeTotal == 1 ? "1 value" : $"{rangeTotal:N0} values") (decimal or 0x hex accepted)
-                                </span>
-                            }
-                            else
-                            {
-                                <span class="text-red-300" role="alert">@rangeValidationError</span>
-                            }
-                        </div>
-                    </div>
-
                     <div>
                         <div class="flex items-center justify-between gap-2 mb-1">
                             <label for="post-job-format" class="text-xs font-medium text-[#8b9bb4]">Output Format</label>
-                            <span class="text-[11px] font-mono text-[#8b9bb4]">Default per type · changeable on export</span>
+                            <span class="text-[11px] font-mono text-[#8b9bb4] sm:hidden">Default per type</span>
                         </div>
                         <select id="post-job-format"
                                 @bind="newJobOutputFormat"
                                 disabled="@isSaving"
+                                title="Default per type · changeable on export"
                                 class="field w-full font-mono">
                             <option value="plaintext">plaintext</option>
                             <option value="json">json</option>
                             <option value="csv">csv</option>
                         </select>
                     </div>
+                </div>
 
-                    @{
-                        var effectiveMaxChunks = GetEffectiveMaxChunks();
-                        var effectiveChunks = GetEffectiveChunkCount();
-                        var isChunkInvalid = !IsChunkInputValid();
-                    }
-                    <div class="space-y-2">
-                        <div class="flex items-center justify-between gap-2">
-                            <label for="post-job-chunks" class="text-xs font-medium text-[#8b9bb4]">
-                                Chunks Count (1–@effectiveMaxChunks)
-                            </label>
-                            <span class="text-[11px] font-mono text-[#8b9bb4]">
-                                Default 15@(rangeValid && rangeTotal < RangeParser.MaxChunks ? $" · capped at {rangeTotal:N0}" : "")
-                            </span>
-                        </div>
-                        <div class="flex items-center gap-3">
-                            <input id="post-job-chunks-slider"
-                                   type="range"
-                                   min="@RangeParser.MinChunks"
-                                   max="@effectiveMaxChunks"
-                                   value="@effectiveChunks"
-                                   @oninput="OnChunkSliderInput"
-                                   disabled="@(isSaving || effectiveMaxChunks <= 1)"
-                                   aria-label="Chunks count slider"
-                                   class="compute-range flex-1 min-w-0" />
-                            <input id="post-job-chunks"
-                                   type="number"
-                                   min="@RangeParser.MinChunks"
-                                   max="@effectiveMaxChunks"
-                                   value="@GetChunkNumberInputValue()"
-                                   @oninput="OnChunkNumberInput"
-                                   @onblur="OnChunkNumberBlur"
-                                   disabled="@isSaving"
-                                   aria-invalid="@(isChunkInvalid ? "true" : null)"
-                                   class="field w-20 px-2 text-center font-mono shrink-0 @(isChunkInvalid ? "border-red-500/60" : "")" />
+                @if (newJobType == "hash_search")
+                {
+                    var hashValidationError = GetHashValidationError();
+                    var seedInvalid = string.IsNullOrWhiteSpace(newHashSeed);
+                    var prefixError = GetHashPrefixError();
+                    var prefixValid = prefixError == null;
+                    var trimmedPrefix = newHashPrefix.Trim();
+                    <div class="space-y-1.5">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label for="post-hash-seed" class="block text-xs font-medium text-[#8b9bb4] mb-1">Seed</label>
+                                <input id="post-hash-seed"
+                                       @bind="newHashSeed"
+                                       @bind:event="oninput"
+                                       disabled="@isSaving"
+                                       aria-invalid="@(seedInvalid ? "true" : null)"
+                                       placeholder="compute"
+                                       class="field w-full px-3 font-mono @(seedInvalid ? "border-red-500/60" : "")" />
+                            </div>
+                            <div>
+                                <label for="post-hash-prefix" class="block text-xs font-medium text-[#8b9bb4] mb-1">
+                                    Hex Prefix (1–@MaxHashPrefixLength)
+                                </label>
+                                <input id="post-hash-prefix"
+                                       @bind="newHashPrefix"
+                                       @bind:event="oninput"
+                                       disabled="@isSaving"
+                                       aria-invalid="@(!prefixValid ? "true" : null)"
+                                       placeholder="0000"
+                                       class="field w-full px-3 font-mono @(!prefixValid ? "border-red-500/60" : "")" />
+                            </div>
                         </div>
 
-                        <div class="text-xs text-[#8b9bb4] font-mono bg-[#0b0f14] p-2.5 rounded border border-[#222d3b] space-y-1">
-                            <p class="min-h-[1.25rem]">@GetChunkEstimateText()</p>
-                            <p class="min-h-[2.25rem] @(effectiveChunks > 200 ? "text-[#e5b83a]" : "text-[#8b9bb4]/80")">
-                                @if (effectiveChunks > 200)
+                        <div class="text-xs leading-[1.125rem] font-mono bg-[#0b0f14] px-2.5 py-1.5 rounded border border-[#222d3b] space-y-0.5">
+                            @if (hashValidationError != null)
+                            {
+                                <p class="min-h-[2.25rem] sm:min-h-[1.125rem] text-red-300" role="alert">@hashValidationError</p>
+                                <p class="min-h-[2.25rem] sm:min-h-[1.125rem] text-[#8b9bb4]/75">Enter a seed and 1–@MaxHashPrefixLength hex digits (0–9, a–f).</p>
+                            }
+                            else
+                            {
+                                var expectedTries = GetExpectedHashTries(trimmedPrefix.Length);
+                                var matchChance = rangeValid ? ComputeHashMatchChance(rangeTotal, expectedTries) : 0.0;
+                                var isRangeTooSmall = rangeValid && rangeTotal < expectedTries / 4.0;
+                                <p class="min-h-[2.25rem] sm:min-h-[1.125rem] text-[#8b9bb4]">
+                                    Expected tries: ~@expectedTries.ToString("N0", CultureInfo.InvariantCulture)
+                                    @if (rangeValid)
+                                    {
+                                        <span> · match chance: @FormatMatchChance(matchChance)</span>
+                                    }
+                                </p>
+                                @if (isRangeTooSmall)
                                 {
-                                    <span>Hint: More than 200 chunks increases database round trips.</span>
+                                    <p class="min-h-[2.25rem] sm:min-h-[1.125rem] text-[#e5b83a]">
+                                        Warning: Range is far smaller than expected tries; a match is unlikely.
+                                    </p>
                                 }
                                 else
                                 {
-                                    <span>Chunks are claimed one at a time (10–50 recommended).</span>
+                                    <p class="min-h-[2.25rem] sm:min-h-[1.125rem] text-[#8b9bb4]/80">
+                                        All chunks run to find the lowest matching nonce.
+                                    </p>
                                 }
-                            </p>
+                            }
                         </div>
                     </div>
+                }
+
+                <div class="space-y-1.5">
+                    <span class="block text-xs font-medium text-[#8b9bb4]">
+                        @(newJobType == "hash_search" ? "Nonce Range" : "Input Range")
+                    </span>
+
+                    <div class="grid grid-cols-4 gap-3" role="group" aria-label="Range presets">
+                        @foreach (var preset in RangePresets)
+                        {
+                            var isPresetActive = IsPresetActive(preset.Value);
+                            <button type="button"
+                                    @onclick="() => ApplyRangePreset(preset.Value)"
+                                    disabled="@isSaving"
+                                    aria-pressed="@isPresetActive"
+                                    class="btn w-full px-2 text-xs font-mono @(isPresetActive ? "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a] hover:bg-[#e5b83a]/15" : "btn-secondary")">
+                                <span class="inline-block h-1.5 w-1.5 rounded-full shrink-0 @(isPresetActive ? "bg-[#e5b83a]" : "bg-[#2d3b4e]")" aria-hidden="true"></span>
+                                <span>@preset.Label</span>
+                            </button>
+                        }
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label for="post-job-from" class="block text-xs font-medium text-[#8b9bb4] mb-0.5">From</label>
+                            <input id="post-job-from"
+                                   type="text"
+                                   inputmode="numeric"
+                                   value="@newJobFromInput"
+                                   @oninput="OnFromInput"
+                                   @onblur="OnFromBlur"
+                                   disabled="@isSaving"
+                                   aria-invalid="@(isRangeFieldsInvalid ? "true" : null)"
+                                   placeholder="@RangeParser.FormatBound(RangeParser.GetDefaultFrom(newJobType))"
+                                   class="field w-full px-3 font-mono @(isRangeFieldsInvalid ? "border-red-500/60" : "")" />
+                        </div>
+                        <div>
+                            <label for="post-job-to" class="block text-xs font-medium text-[#8b9bb4] mb-0.5">To</label>
+                            <input id="post-job-to"
+                                   type="text"
+                                   inputmode="numeric"
+                                   value="@newJobToInput"
+                                   @oninput="OnToInput"
+                                   @onblur="OnToBlur"
+                                   disabled="@isSaving"
+                                   aria-invalid="@(isRangeFieldsInvalid ? "true" : null)"
+                                   placeholder="@RangeParser.FormatBound(RangeParser.GetDefaultTo(newJobType))"
+                                   class="field w-full px-3 font-mono @(isRangeFieldsInvalid ? "border-red-500/60" : "")" />
+                        </div>
+                    </div>
+
+                    <div class="min-h-[2.25rem] sm:min-h-[1.125rem] flex items-start text-xs leading-[1.125rem] font-mono">
+                        @if (rangeValid)
+                        {
+                            <span class="text-[#8b9bb4]">
+                                @(rangeTotal == 1 ? "1 value" : $"{rangeTotal:N0} values") (decimal or 0x hex accepted)
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="text-red-300" role="alert">@rangeValidationError</span>
+                        }
+                    </div>
+                </div>
+
+                @{
+                    var effectiveMaxChunks = GetEffectiveMaxChunks();
+                    var effectiveChunks = GetEffectiveChunkCount();
+                    var isChunkInvalid = !IsChunkInputValid();
+                }
+                <div class="space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <label for="post-job-chunks" class="text-xs font-medium text-[#8b9bb4]">
+                            Chunks Count (1–@effectiveMaxChunks)
+                        </label>
+                        <span class="text-[11px] font-mono text-[#8b9bb4]">
+                            Default 15@(rangeValid && rangeTotal < RangeParser.MaxChunks ? $" · capped at {rangeTotal:N0}" : "")
+                        </span>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <input id="post-job-chunks-slider"
+                               type="range"
+                               min="@RangeParser.MinChunks"
+                               max="@effectiveMaxChunks"
+                               value="@effectiveChunks"
+                               @oninput="OnChunkSliderInput"
+                               disabled="@(isSaving || effectiveMaxChunks <= 1)"
+                               aria-label="Chunks count slider"
+                               class="compute-range flex-1 min-w-0" />
+                        <input id="post-job-chunks"
+                               type="number"
+                               min="@RangeParser.MinChunks"
+                               max="@effectiveMaxChunks"
+                               value="@GetChunkNumberInputValue()"
+                               @oninput="OnChunkNumberInput"
+                               @onblur="OnChunkNumberBlur"
+                               disabled="@isSaving"
+                               aria-invalid="@(isChunkInvalid ? "true" : null)"
+                               class="field w-20 px-2 text-center font-mono shrink-0 @(isChunkInvalid ? "border-red-500/60" : "")" />
+                    </div>
+
+                    <div class="text-xs leading-[1.125rem] text-[#8b9bb4] font-mono bg-[#0b0f14] px-2.5 py-1.5 rounded border border-[#222d3b] space-y-0.5">
+                        <p class="min-h-[2.25rem] sm:min-h-[1.125rem]">@GetChunkEstimateText()</p>
+                        <p class="min-h-[2.25rem] sm:min-h-[1.125rem] @(effectiveChunks > 200 ? "text-[#e5b83a]" : "text-[#8b9bb4]/80")">
+                            @if (effectiveChunks > 200)
+                            {
+                                <span>Hint: More than 200 chunks increases database round trips.</span>
+                            }
+                            else
+                            {
+                                <span>Chunks are claimed one at a time (10–50 recommended).</span>
+                            }
+                        </p>
+                    </div>
+                </div>
             </div>
         </ChildContent>
         <FooterContent>
             @{
                 var submitBlockedReason = GetCreateDisabledReason();
             }
-            <div class="w-full flex flex-col items-end gap-2">
-                <div class="min-h-[1.25rem] text-xs font-mono text-right">
+            <div class="w-full flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div class="min-h-[1.25rem] text-xs font-mono text-left">
                     @if (isSaving)
                     {
                         <span class="text-[#e5b83a]">Posting job and creating chunks...</span>
@@ -707,7 +715,7 @@
                         <span class="text-[#8b9bb4]">@submitBlockedReason</span>
                     }
                 </div>
-                <div class="flex items-center justify-end gap-3">
+                <div class="flex items-center justify-end gap-3 shrink-0">
                     <button type="button"
                             @onclick="CloseCreateModal"
                             disabled="@isSaving"
@@ -800,6 +808,7 @@
     private string newJobOutputFormat = "plaintext";
     private int newJobChunkCount = 15;
     private string? chunkInputRaw;
+    private readonly Dictionary<string, ElementReference> jobTypeCardRefs = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -1080,6 +1089,44 @@
         newJobOutputFormat = newJobType == "count_primes" ? "plaintext" : "json";
         newJobFromInput = RangeParser.FormatBound(RangeParser.GetDefaultFrom(newJobType));
         newJobToInput = RangeParser.FormatBound(RangeParser.GetDefaultTo(newJobType));
+    }
+
+    private async Task OnJobTypeKeyDownAsync(KeyboardEventArgs e, int index)
+    {
+        if (isSaving) return;
+
+        int? nextIndex = e.Key switch
+        {
+            "ArrowRight" or "ArrowDown" => (index + 1) % JobTypeOptions.Length,
+            "ArrowLeft" or "ArrowUp" => (index - 1 + JobTypeOptions.Length) % JobTypeOptions.Length,
+            _ => null
+        };
+
+        if (!nextIndex.HasValue) return;
+
+        var nextOption = JobTypeOptions[nextIndex.Value];
+        SelectJobType(nextOption.Id);
+
+        if (jobTypeCardRefs.TryGetValue(nextOption.Id, out var cardRef))
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("computeBridge.focusElement", cardRef, true);
+            }
+            catch { }
+        }
+    }
+
+    private async Task ScrollJobTypeCardIntoViewAsync(string jobTypeId)
+    {
+        if (jobTypeCardRefs.TryGetValue(jobTypeId, out var cardRef))
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("computeBridge.scrollIntoViewNearest", cardRef);
+            }
+            catch { }
+        }
     }
 
     private void OnFromInput(ChangeEventArgs e)

@@ -182,6 +182,32 @@
     background-color: transparent;
   }
 
+  .type-card-strip {
+    display: flex;
+    align-items: stretch;
+    gap: 0.625rem;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 2px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-muted) transparent;
+    padding: 4px 2px;
+    margin: -4px -2px;
+  }
+
+  .type-card-item {
+    flex: none;
+    width: 85%;
+    scroll-snap-align: start;
+  }
+
+  @media (min-width: 640px) {
+    .type-card-item {
+      width: calc((100% - 1.25rem) / 3);
+      min-width: 12rem;
+    }
+  }
+
   .job-card {
     border-color: var(--border-subtle);
     background-color: var(--bg-panel);

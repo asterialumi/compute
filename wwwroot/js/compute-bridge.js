@@ -31,6 +31,13 @@
             return;
         }
 
+        if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown") {
+            if (e.target instanceof Element && e.target.closest('[role="radiogroup"]')) {
+                e.preventDefault();
+            }
+            return;
+        }
+
         if (e.key === "Tab") {
             const focusables = getFocusableElements(top.panel);
             if (focusables.length === 0) {
@@ -292,6 +299,19 @@
                     }
                 });
             }
+        },
+
+        focusElement: function (element, scrollIntoView) {
+            if (!element || typeof element.focus !== "function") return;
+            element.focus({ preventScroll: true });
+            if (scrollIntoView && typeof element.scrollIntoView === "function") {
+                element.scrollIntoView({ behavior: "auto", inline: "nearest", block: "nearest" });
+            }
+        },
+
+        scrollIntoViewNearest: function (element) {
+            if (!element || typeof element.scrollIntoView !== "function") return;
+            element.scrollIntoView({ behavior: "auto", inline: "nearest", block: "nearest" });
         }
     };
 })();
