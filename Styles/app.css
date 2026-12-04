@@ -176,6 +176,12 @@
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23e5b83a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
   }
 
+  .compute-range {
+    height: 2.25rem;
+    accent-color: var(--firefly-amber);
+    background-color: transparent;
+  }
+
   .job-card {
     border-color: var(--border-subtle);
     background-color: var(--bg-panel);

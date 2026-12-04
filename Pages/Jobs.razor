@@ -573,30 +573,66 @@
                         </div>
                     </div>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label for="post-job-format" class="block text-xs font-medium text-[#8b9bb4] mb-1">Output Format</label>
-                            <select id="post-job-format" @bind="newJobOutputFormat"
-                                    class="field w-full font-mono">
-                                <option value="json">json</option>
-                                <option value="csv">csv</option>
-                                <option value="binary">binary</option>
-                                <option value="plaintext">plaintext</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label for="post-job-chunks" class="block text-xs font-medium text-[#8b9bb4] mb-1">Chunks Count (1–500)</label>
-                            <input id="post-job-chunks" @bind="newJobChunkCount" @bind:event="oninput" type="number" min="1" max="500"
-                                   class="field w-full px-3 font-mono" />
-                        </div>
+                    <div>
+                        <label for="post-job-format" class="block text-xs font-medium text-[#8b9bb4] mb-1">Output Format</label>
+                        <select id="post-job-format" @bind="newJobOutputFormat"
+                                class="field w-full font-mono">
+                            <option value="json">json</option>
+                            <option value="csv">csv</option>
+                            <option value="binary">binary</option>
+                            <option value="plaintext">plaintext</option>
+                        </select>
                     </div>
 
-                    <div class="text-xs text-[#8b9bb4] font-mono bg-[#0b0f14] p-2.5 rounded border border-[#222d3b] space-y-1">
-                        <p>Chunks are claimed by volunteers one at a time. @GetChunkEstimateText()</p>
-                        @if (newJobChunkCount > 200)
-                        {
-                            <p class="text-[#e5b83a]">Hint: More than 200 chunks increases database round trips.</p>
-                        }
+                    @{
+                        var effectiveMaxChunks = GetEffectiveMaxChunks();
+                        var effectiveChunks = GetEffectiveChunkCount();
+                        var isChunkInvalid = !IsChunkInputValid();
+                    }
+                    <div class="space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <label for="post-job-chunks" class="text-xs font-medium text-[#8b9bb4]">
+                                Chunks Count (1–@effectiveMaxChunks)
+                            </label>
+                            <span class="text-[11px] font-mono text-[#8b9bb4]">
+                                Default 15@(rangeValid && rangeTotal < RangeParser.MaxChunks ? $" · capped at {rangeTotal:N0}" : "")
+                            </span>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <input id="post-job-chunks-slider"
+                                   type="range"
+                                   min="@RangeParser.MinChunks"
+                                   max="@effectiveMaxChunks"
+                                   value="@effectiveChunks"
+                                   @oninput="OnChunkSliderInput"
+                                   disabled="@(isSaving || effectiveMaxChunks <= 1)"
+                                   aria-label="Chunks count slider"
+                                   class="compute-range flex-1 min-w-0" />
+                            <input id="post-job-chunks"
+                                   type="number"
+                                   min="@RangeParser.MinChunks"
+                                   max="@effectiveMaxChunks"
+                                   value="@GetChunkNumberInputValue()"
+                                   @oninput="OnChunkNumberInput"
+                                   @onblur="OnChunkNumberBlur"
+                                   disabled="@isSaving"
+                                   aria-invalid="@(isChunkInvalid ? "true" : null)"
+                                   class="field w-20 px-2 text-center font-mono shrink-0 @(isChunkInvalid ? "border-red-500/60" : "")" />
+                        </div>
+
+                        <div class="text-xs text-[#8b9bb4] font-mono bg-[#0b0f14] p-2.5 rounded border border-[#222d3b] space-y-1">
+                            <p class="min-h-[1.25rem]">@GetChunkEstimateText()</p>
+                            <p class="min-h-[2.25rem] @(effectiveChunks > 200 ? "text-[#e5b83a]" : "text-[#8b9bb4]/80")">
+                                @if (effectiveChunks > 200)
+                                {
+                                    <span>Hint: More than 200 chunks increases database round trips.</span>
+                                }
+                                else
+                                {
+                                    <span>Chunks are claimed one at a time (10–50 recommended).</span>
+                                }
+                            </p>
+                        </div>
                     </div>
                 </div>
 
@@ -695,6 +731,7 @@
     private string newHashPrefix = "0000";
     private string newJobOutputFormat = "plaintext";
     private int newJobChunkCount = 15;
+    private string? chunkInputRaw;
 
     protected override async Task OnInitializedAsync()
     {
@@ -1023,6 +1060,84 @@
         return true;
     }
 
+    private int GetEffectiveMaxChunks()
+    {
+        if (!TryGetValidatedRange(out _, out _, out var total, out _))
+        {
+            return RangeParser.MaxChunks;
+        }
+        return (int)Math.Clamp(total, RangeParser.MinChunks, RangeParser.MaxChunks);
+    }
+
+    private int GetEffectiveChunkCount() =>
+        Math.Clamp(newJobChunkCount, RangeParser.MinChunks, GetEffectiveMaxChunks());
+
+    private string GetChunkNumberInputValue() =>
+        chunkInputRaw ?? GetEffectiveChunkCount().ToString(CultureInfo.InvariantCulture);
+
+    private bool IsChunkInputValid()
+    {
+        if (chunkInputRaw == null) return true;
+        var max = GetEffectiveMaxChunks();
+        return int.TryParse(chunkInputRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) &&
+               parsed >= RangeParser.MinChunks &&
+               parsed <= max;
+    }
+
+    private void OnChunkSliderInput(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+        {
+            newJobChunkCount = Math.Clamp(parsed, RangeParser.MinChunks, GetEffectiveMaxChunks());
+            chunkInputRaw = null;
+            modalErrorMessage = null;
+        }
+    }
+
+    private void OnChunkNumberInput(ChangeEventArgs e)
+    {
+        var raw = e.Value?.ToString() ?? "";
+        var max = GetEffectiveMaxChunks();
+        modalErrorMessage = null;
+
+        if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+        {
+            if (parsed > max)
+            {
+                newJobChunkCount = max;
+                chunkInputRaw = max.ToString(CultureInfo.InvariantCulture);
+            }
+            else if (parsed >= RangeParser.MinChunks)
+            {
+                newJobChunkCount = parsed;
+                chunkInputRaw = raw;
+            }
+            else
+            {
+                chunkInputRaw = raw;
+            }
+        }
+        else
+        {
+            chunkInputRaw = raw;
+        }
+    }
+
+    private void OnChunkNumberBlur(FocusEventArgs e)
+    {
+        if (chunkInputRaw == null) return;
+        var max = GetEffectiveMaxChunks();
+        if (int.TryParse(chunkInputRaw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+        {
+            newJobChunkCount = Math.Clamp(parsed, RangeParser.MinChunks, max);
+        }
+        else
+        {
+            newJobChunkCount = Math.Clamp(newJobChunkCount, RangeParser.MinChunks, max);
+        }
+        chunkInputRaw = null;
+    }
+
     private string? GetCreateDisabledReason()
     {
         if (string.IsNullOrWhiteSpace(newJobTitle))
@@ -1033,9 +1148,10 @@
         {
             return rangeError;
         }
-        if (newJobChunkCount < RangeParser.MinChunks || newJobChunkCount > RangeParser.MaxChunks)
+        var maxChunks = GetEffectiveMaxChunks();
+        if (!IsChunkInputValid() || newJobChunkCount < RangeParser.MinChunks || newJobChunkCount > maxChunks)
         {
-            return $"Chunks Count must be between {RangeParser.MinChunks} and {RangeParser.MaxChunks}.";
+            return $"Chunks Count must be between {RangeParser.MinChunks} and {maxChunks}.";
         }
         if (newJobType == "hash_search")
         {
@@ -1059,14 +1175,16 @@
             return "Enter a valid From and To range to preview chunk size.";
         }
 
-        var clamped = Math.Clamp(newJobChunkCount, RangeParser.MinChunks, RangeParser.MaxChunks);
-        if (clamped > total)
+        var effective = GetEffectiveChunkCount();
+        if (effective == total)
         {
-            return $"Range has {total:N0} values; will create {total:N0} chunks (1 value each).";
+            return total == 1
+                ? "1 value in 1 chunk."
+                : $"Range has {total:N0} values · {total:N0} chunks (1 value each).";
         }
 
-        var approx = Math.Max(1, total / clamped);
-        return $"About {approx:N0} values per chunk.";
+        var approx = Math.Max(1, total / effective);
+        return $"About {approx:N0} values per chunk ({effective} chunks).";
     }
 
     private static bool IsHexString(string value)
@@ -1095,9 +1213,10 @@
             return;
         }
 
-        if (newJobChunkCount < RangeParser.MinChunks || newJobChunkCount > RangeParser.MaxChunks)
+        var effectiveChunks = GetEffectiveChunkCount();
+        if (!IsChunkInputValid() || effectiveChunks < RangeParser.MinChunks || effectiveChunks > GetEffectiveMaxChunks())
         {
-            modalErrorMessage = $"Chunks Count must be between {RangeParser.MinChunks} and {RangeParser.MaxChunks}.";
+            modalErrorMessage = $"Chunks Count must be between {RangeParser.MinChunks} and {GetEffectiveMaxChunks()}.";
             return;
         }
 
@@ -1150,7 +1269,7 @@
 
             try
             {
-                var slices = RangeParser.SplitRange(start, end, newJobChunkCount);
+                var slices = RangeParser.SplitRange(start, end, effectiveChunks);
                 var chunks = new List<WorkChunk>(slices.Count);
 
                 for (int i = 0; i < slices.Count; i++)
@@ -1189,6 +1308,7 @@
             newJobToInput = RangeParser.FormatBound(RangeParser.GetDefaultTo(newJobType));
             newJobOutputFormat = "plaintext";
             newJobChunkCount = 15;
+            chunkInputRaw = null;
             modalErrorMessage = null;
             showCreateModal = false;
 
