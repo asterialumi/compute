@@ -67,7 +67,7 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2 lg:pb-1.5">
-            <div class="relative w-full sm:w-56">
+            <div class="relative w-full sm:w-48">
                 <label for="dashboard-search" class="sr-only">Search jobs by title</label>
                 <svg class="w-4 h-4 text-[#8b9bb4] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                      viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -79,7 +79,7 @@
                        value="@searchText"
                        @oninput="OnSearchInput"
                        placeholder="Search titles..."
-                       class="w-full rounded-md border border-[#222d3b] bg-[#0b0f14] pl-9 pr-8 py-1.5 text-sm text-[#e6edf3] placeholder-[#8b9bb4]/50 focus:border-[#e5b83a]" />
+                       class="w-full h-9 rounded-md border border-[#222d3b] bg-[#0b0f14] pl-9 pr-8 text-sm text-[#e6edf3] placeholder-[#8b9bb4]/50 focus:border-[#e5b83a]" />
                 @if (!string.IsNullOrEmpty(searchText))
                 {
                     <button type="button"
@@ -98,7 +98,7 @@
                 <select id="filter-job-type"
                         value="@selectedType"
                         @onchange="OnTypeFilterChanged"
-                        class="rounded-md border border-[#222d3b] bg-[#0b0f14] px-2.5 py-1.5 text-sm text-[#e6edf3] focus:border-[#e5b83a]">
+                        class="h-9 rounded-md border border-[#222d3b] bg-[#0b0f14] px-2.5 text-sm text-[#e6edf3] focus:border-[#e5b83a]">
                     <option value="">All types</option>
                     <option value="count_primes">Count primes</option>
                     <option value="collatz_longest">Collatz longest chain</option>
@@ -111,7 +111,7 @@
                 <select id="filter-job-state"
                         value="@selectedState"
                         @onchange="OnStateFilterChanged"
-                        class="rounded-md border border-[#222d3b] bg-[#0b0f14] px-2.5 py-1.5 text-sm text-[#e6edf3] focus:border-[#e5b83a]">
+                        class="h-9 rounded-md border border-[#222d3b] bg-[#0b0f14] px-2.5 text-sm text-[#e6edf3] focus:border-[#e5b83a]">
                     <option value="">All states</option>
                     <option value="open">Open</option>
                     <option value="in_progress">In progress</option>
@@ -124,24 +124,21 @@
                     role="switch"
                     aria-checked="@onlyMine"
                     @onclick="ToggleOnlyMineAsync"
-                    class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-sm transition-colors @(onlyMine ? "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a]" : "border-[#222d3b] bg-[#0b0f14] text-[#8b9bb4] hover:text-[#e6edf3]")">
-                @if (onlyMine)
-                {
-                    <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
-                        <path d="M3.5 8.5l3 3 6-6.5" stroke-linecap="round" stroke-linejoin="round" />
-                    </svg>
-                }
+                    class="btn @(onlyMine ? "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a] hover:bg-[#e5b83a]/15" : "btn-secondary")">
+                <svg class="w-3.5 h-3.5 shrink-0 transition-opacity @(onlyMine ? "opacity-100" : "opacity-0")"
+                     viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+                    <path d="M3.5 8.5l3 3 6-6.5" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
                 <span>Only mine</span>
             </button>
 
-            @if (HasActiveFilters)
-            {
-                <button type="button"
-                        @onclick="ClearFiltersAsync"
-                        class="px-2.5 py-1.5 rounded-md border border-[#2d3b4e] text-xs font-mono text-[#8b9bb4] hover:text-[#e6edf3] hover:border-[#e5b83a]/50 transition-colors">
-                    Clear filters
-                </button>
-            }
+            <button type="button"
+                    @onclick="ClearFiltersAsync"
+                    disabled="@(!HasActiveFilters)"
+                    title="@(HasActiveFilters ? "Reset all filters" : "No active filters")"
+                    class="btn btn-secondary">
+                Clear filters
+            </button>
         </div>
     </div>
 
@@ -188,7 +185,7 @@
                 <div class="pt-2">
                     <button type="button"
                             @onclick="ClearFiltersAsync"
-                            class="px-3.5 py-1.5 rounded-md border border-[#2d3b4e] bg-[#11171e] text-xs font-mono text-[#e6edf3] hover:border-[#e5b83a] hover:text-[#e5b83a] transition-colors">
+                            class="btn btn-secondary">
                         Clear filters
                     </button>
                 </div>
@@ -381,7 +378,7 @@
                             @onclick="() => GoToPageAsync(currentPage - 1)"
                             disabled="@(isLoading || currentPage <= 1)"
                             aria-label="Previous page"
-                            class="px-3 py-1.5 rounded-md border border-[#222d3b] bg-[#11171e] text-[#e6edf3] hover:border-[#2d3b4e] disabled:opacity-40 transition-opacity">
+                            class="btn btn-secondary">
                         Previous
                     </button>
                     <span class="px-2 tabular-nums">Page @currentPage of @TotalPages</span>
@@ -389,7 +386,7 @@
                             @onclick="() => GoToPageAsync(currentPage + 1)"
                             disabled="@(isLoading || currentPage >= TotalPages)"
                             aria-label="Next page"
-                            class="px-3 py-1.5 rounded-md border border-[#222d3b] bg-[#11171e] text-[#e6edf3] hover:border-[#2d3b4e] disabled:opacity-40 transition-opacity">
+                            class="btn btn-secondary">
                         Next
                     </button>
                 </div>
