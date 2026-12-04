@@ -308,6 +308,17 @@
   }
 }
 
+@keyframes toast-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .chunk-changed {
     animation: chunk-flash 480ms cubic-bezier(0.22, 1, 0.36, 1) 1;
@@ -331,6 +342,10 @@
 
   .skeleton-pulse {
     animation: skeleton-pulse 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+
+  .toast-enter {
+    animation: toast-enter 200ms cubic-bezier(0.22, 1, 0.36, 1) 1;
   }
 }
 

@@ -1,0 +1,116 @@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+@if (IsOpen)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="@titleId"
+         @onclick="HandleBackdropClick">
+        <div @ref="panelRef"
+             tabindex="-1"
+             @onclick:stopPropagation="true"
+             class="w-full @MaxWidthClass max-h-[90vh] overflow-y-auto rounded-lg border border-[#222d3b] bg-[#11171e] p-4 sm:p-6 shadow-2xl">
+            <div class="flex items-start justify-between gap-3 pb-3 border-b border-[#222d3b]">
+                <h2 id="@titleId" class="text-base sm:text-lg font-semibold text-[#e6edf3]">@Title</h2>
+                <button type="button"
+                        @onclick="RequestCloseAsync"
+                        disabled="@IsBusy"
+                        aria-label="Close dialog"
+                        title="Close dialog"
+                        class="shrink-0 w-8 h-8 -mr-1 -mt-1 rounded inline-flex items-center justify-center text-[#8b9bb4] hover:text-[#e6edf3] disabled:opacity-40">
+                    <svg class="w-4 h-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                        <path d="M4 4l8 8M12 4l-8 8" stroke-linecap="round" />
+                    </svg>
+                </button>
+            </div>
+
+            <div data-dialog-body class="mt-4">
+                @ChildContent
+            </div>
+
+            @if (FooterContent != null)
+            {
+                <div class="flex items-center justify-end gap-3 mt-6 pt-4 border-t border-[#222d3b]">
+                    @FooterContent
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string MaxWidthClass { get; set; } = "max-w-lg";
+    [Parameter] public bool IsBusy { get; set; }
+    [Parameter] public bool CloseOnBackdropClick { get; set; } = true;
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public RenderFragment? FooterContent { get; set; }
+
+    private readonly string titleId = $"dialog-title-{Guid.NewGuid():N}";
+    private ElementReference panelRef;
+    private DotNetObjectReference<ModalDialog>? dotNetRef;
+    private int? jsDialogId;
+    private bool wasOpen;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (IsOpen && !wasOpen)
+        {
+            wasOpen = true;
+            try
+            {
+                dotNetRef ??= DotNetObjectReference.Create(this);
+                jsDialogId = await JS.InvokeAsync<int>("computeBridge.openDialog", panelRef, dotNetRef);
+            }
+            catch { }
+        }
+        else if (!IsOpen && wasOpen)
+        {
+            wasOpen = false;
+            await CleanupJsDialogAsync();
+        }
+    }
+
+    [JSInvokable]
+    public async Task HandleEscapeKey()
+    {
+        await RequestCloseAsync();
+    }
+
+    private async Task HandleBackdropClick()
+    {
+        if (IsBusy || !CloseOnBackdropClick) return;
+        await OnClose.InvokeAsync();
+    }
+
+    private async Task RequestCloseAsync()
+    {
+        if (IsBusy) return;
+        await OnClose.InvokeAsync();
+    }
+
+    private async Task CleanupJsDialogAsync()
+    {
+        if (jsDialogId.HasValue)
+        {
+            var id = jsDialogId.Value;
+            jsDialogId = null;
+            try
+            {
+                await JS.InvokeVoidAsync("computeBridge.closeDialog", id);
+            }
+            catch { }
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await CleanupJsDialogAsync();
+        dotNetRef?.Dispose();
+        dotNetRef = null;
+    }
+}

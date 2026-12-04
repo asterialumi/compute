@@ -6,6 +6,56 @@
     let activeReject = null;
     let nextVisibilityId = 1;
     const visibilityHandlers = new Map();
+    let nextDialogId = 1;
+    const dialogStack = [];
+    let dialogKeydownAttached = false;
+
+    function getFocusableElements(container) {
+        if (!container) return [];
+        const selector = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+        return Array.from(container.querySelectorAll(selector)).filter((el) => {
+            if (el.getClientRects().length === 0) return false;
+            return window.getComputedStyle(el).visibility !== "hidden";
+        });
+    }
+
+    function handleDialogKeydown(e) {
+        if (dialogStack.length === 0) return;
+        const top = dialogStack[dialogStack.length - 1];
+        if (!top || !top.panel) return;
+
+        if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            top.dotNetRef.invokeMethodAsync("HandleEscapeKey").catch(() => {});
+            return;
+        }
+
+        if (e.key === "Tab") {
+            const focusables = getFocusableElements(top.panel);
+            if (focusables.length === 0) {
+                e.preventDefault();
+                top.panel.focus();
+                return;
+            }
+
+            const first = focusables[0];
+            const last = focusables[focusables.length - 1];
+            const active = document.activeElement;
+
+            if (e.shiftKey) {
+                if (!top.panel.contains(active) || active === first || active === top.panel) {
+                    e.preventDefault();
+                    last.focus();
+                }
+            } else {
+                if (!top.panel.contains(active) || active === last) {
+                    e.preventDefault();
+                    first.focus();
+                }
+            }
+        }
+    }
 
     function randomHex(len) {
         const bytes = new Uint8Array(len);
@@ -188,6 +238,60 @@
             };
 
             element._animRaf = requestAnimationFrame(step);
+        },
+
+        openDialog: function (panel, dotNetRef) {
+            const id = nextDialogId++;
+            const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            dialogStack.push({ id, panel, dotNetRef, previousFocus });
+
+            if (!dialogKeydownAttached) {
+                document.addEventListener("keydown", handleDialogKeydown, true);
+                dialogKeydownAttached = true;
+            }
+
+            requestAnimationFrame(() => {
+                if (!panel || !document.contains(panel)) return;
+                const explicit = panel.querySelector("[data-dialog-initial]");
+                if (explicit && typeof explicit.focus === "function" && !explicit.disabled) {
+                    explicit.focus();
+                    return;
+                }
+                const body = panel.querySelector("[data-dialog-body]");
+                const bodyFocusables = getFocusableElements(body);
+                if (bodyFocusables.length > 0) {
+                    bodyFocusables[0].focus();
+                    return;
+                }
+                const allFocusables = getFocusableElements(panel);
+                if (allFocusables.length > 0) {
+                    allFocusables[0].focus();
+                } else {
+                    panel.focus();
+                }
+            });
+
+            return id;
+        },
+
+        closeDialog: function (id) {
+            const idx = dialogStack.findIndex((d) => d.id === id);
+            if (idx === -1) return;
+            const [entry] = dialogStack.splice(idx, 1);
+
+            if (dialogStack.length === 0 && dialogKeydownAttached) {
+                document.removeEventListener("keydown", handleDialogKeydown, true);
+                dialogKeydownAttached = false;
+            }
+
+            const prev = entry?.previousFocus;
+            if (prev && typeof prev.focus === "function") {
+                requestAnimationFrame(() => {
+                    if (document.contains(prev)) {
+                        prev.focus();
+                    }
+                });
+            }
         }
     };
 })();

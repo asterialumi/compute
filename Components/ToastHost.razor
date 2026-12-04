@@ -1,0 +1,61 @@
+@using Compute.Services
+@inject ToastService Toasts
+@implements IDisposable
+
+<div class="fixed top-16 right-4 left-4 sm:left-auto sm:w-96 z-[60] pointer-events-none flex flex-col gap-2"
+     role="region"
+     aria-label="Notifications"
+     aria-live="polite"
+     aria-relevant="additions text">
+    @foreach (var toast in Toasts.Toasts)
+    {
+        var isError = toast.Kind == ToastKind.Error;
+        <div @key="toast.Id"
+             role="status"
+             class="pointer-events-auto toast-enter rounded-md border px-3.5 py-2.5 shadow-xl text-sm flex items-start justify-between gap-3 @(isError ? "border-red-500/45 bg-[#1a0d11] text-red-200" : "border-[#e5b83a]/45 bg-[#11171e] text-[#e6edf3]")">
+            <div class="flex items-start gap-2.5 min-w-0">
+                @if (isError)
+                {
+                    <svg class="w-4 h-4 text-red-400 shrink-0 mt-0.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                        <circle cx="8" cy="8" r="6" />
+                        <path d="M8 5v3.5M8 11h.01" stroke-linecap="round" />
+                    </svg>
+                }
+                else
+                {
+                    <svg class="w-4 h-4 text-[#e5b83a] shrink-0 mt-0.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+                        <path d="M3.5 8.5l3 3 6-6.5" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                }
+                <span class="break-words leading-snug">@toast.Message</span>
+            </div>
+
+            <button type="button"
+                    @onclick="() => Toasts.Dismiss(toast.Id)"
+                    aria-label="Dismiss notification"
+                    title="Dismiss notification"
+                    class="shrink-0 w-7 h-7 -mr-1 -mt-0.5 rounded inline-flex items-center justify-center @(isError ? "text-red-300 hover:text-red-100" : "text-[#8b9bb4] hover:text-[#e6edf3]")">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                    <path d="M4 4l8 8M12 4l-8 8" stroke-linecap="round" />
+                </svg>
+            </button>
+        </div>
+    }
+</div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        Toasts.OnChange += HandleToastsChanged;
+    }
+
+    private void HandleToastsChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        Toasts.OnChange -= HandleToastsChanged;
+    }
+}

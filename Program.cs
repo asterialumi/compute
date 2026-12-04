@@ -19,6 +19,7 @@ builder.Services.AddSingleton(supabase);
 builder.Services.AddScoped<ChunkClaimService>();
 builder.Services.AddScoped<VolunteerIdentityService>();
 builder.Services.AddScoped<JobLifecycleService>();
+builder.Services.AddScoped<ToastService>();
 builder.Services.AddTransient<VisibilityPoller>();
 
 await builder.Build().RunAsync();

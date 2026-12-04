@@ -1,40 +1,28 @@
-@if (IsOpen)
-{
-    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
-         role="dialog"
-         aria-modal="true"
-         aria-labelledby="confirm-dialog-title">
-        <div class="w-full max-w-md rounded-lg border border-[#222d3b] bg-[#11171e] p-6 shadow-2xl space-y-4">
-            <div class="flex items-start justify-between gap-3 border-b border-[#222d3b] pb-3">
-                <h2 id="confirm-dialog-title" class="text-base font-semibold text-[#e6edf3]">@Title</h2>
-                <button type="button"
-                        @onclick="OnCancel"
-                        disabled="@IsBusy"
-                        aria-label="Close dialog"
-                        class="text-[#8b9bb4] hover:text-[#e6edf3] disabled:opacity-40 rounded px-1">
-                    ✕
-                </button>
-            </div>
-
-            <p class="text-sm text-[#8b9bb4]">@Message</p>
-
-            <div class="flex items-center justify-end space-x-3 pt-2 border-t border-[#222d3b]">
-                <button type="button"
-                        @onclick="OnCancel"
-                        disabled="@IsBusy"
-                        class="btn btn-secondary">
-                    @CancelText
-                </button>
-                <button type="button"
-                        @onclick="OnConfirm"
-                        disabled="@IsBusy"
-                        class="btn @ConfirmButtonClass">
-                    @(IsBusy ? BusyText : ConfirmText)
-                </button>
-            </div>
-        </div>
-    </div>
-}
+<ModalDialog IsOpen="@IsOpen"
+             Title="@Title"
+             MaxWidthClass="max-w-md"
+             IsBusy="@IsBusy"
+             CloseOnBackdropClick="true"
+             OnClose="@OnCancel">
+    <ChildContent>
+        <p class="text-sm text-[#8b9bb4]">@Message</p>
+    </ChildContent>
+    <FooterContent>
+        <button type="button"
+                data-dialog-initial
+                @onclick="OnCancel"
+                disabled="@IsBusy"
+                class="btn btn-secondary">
+            @CancelText
+        </button>
+        <button type="button"
+                @onclick="OnConfirm"
+                disabled="@IsBusy"
+                class="btn @ConfirmButtonClass">
+            @(IsBusy ? BusyText : ConfirmText)
+        </button>
+    </FooterContent>
+</ModalDialog>
 
 @code {
     [Parameter] public bool IsOpen { get; set; }

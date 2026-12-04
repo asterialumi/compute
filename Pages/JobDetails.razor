@@ -7,6 +7,7 @@
 @inject VisibilityPoller Poller
 @inject VolunteerIdentityService IdentityService
 @inject JobLifecycleService LifecycleService
+@inject ToastService Toasts
 @implements IAsyncDisposable
 
 <div class="space-y-8">
@@ -125,16 +126,17 @@
 
     @if (!string.IsNullOrEmpty(errorMessage))
     {
-        <div class="p-4 rounded-md border border-red-500/30 bg-red-950/30 text-red-300 text-sm flex items-center justify-between">
+        <div class="p-4 rounded-md border border-red-500/30 bg-red-950/30 text-red-300 text-sm flex items-center justify-between gap-3" role="alert">
             <span>@errorMessage</span>
-            <button type="button" @onclick="() => errorMessage = null" aria-label="Dismiss error" class="text-red-400 hover:text-red-200">✕</button>
-        </div>
-    }
-    @if (!string.IsNullOrEmpty(statusMessage))
-    {
-        <div class="p-4 rounded-md border border-[#222d3b] bg-[#11171e] text-[#e6edf3] text-sm flex items-center justify-between">
-            <span>@statusMessage</span>
-            <button type="button" @onclick="() => statusMessage = null" aria-label="Dismiss notice" class="text-[#8b9bb4] hover:text-[#e6edf3]">✕</button>
+            <button type="button"
+                    @onclick="() => errorMessage = null"
+                    aria-label="Dismiss error"
+                    title="Dismiss error"
+                    class="shrink-0 w-7 h-7 rounded inline-flex items-center justify-center text-red-400 hover:text-red-200">
+                <svg class="w-4 h-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                    <path d="M4 4l8 8M12 4l-8 8" stroke-linecap="round" />
+                </svg>
+            </button>
         </div>
     }
 
@@ -374,7 +376,6 @@
     private bool isMutating = false;
     private LifecycleAction? pendingAction;
     private string? errorMessage;
-    private string? statusMessage;
     private ResultVerification? verifyResult;
     private long? lastVerifiedNonce;
     private bool hasLoadedOnce = false;
@@ -631,8 +632,6 @@
         try
         {
             isMutating = true;
-            errorMessage = null;
-            statusMessage = null;
 
             var owner = await IdentityService.GetVolunteerLabelAsync();
             myVolunteerLabel = owner;
@@ -649,10 +648,12 @@
 
             if (!result.Succeeded)
             {
-                errorMessage = result.Message;
+                Toasts.ShowError(result.Message);
                 await LoadJobAndChunks();
                 return;
             }
+
+            Toasts.ShowSuccess(result.Message);
 
             if (action == LifecycleAction.Delete)
             {
@@ -660,12 +661,11 @@
                 return;
             }
 
-            statusMessage = result.Message;
             await LoadJobAndChunks();
         }
         catch (Exception ex)
         {
-            errorMessage = $"Failed to update job: {ex.Message}";
+            Toasts.ShowError($"Failed to update job: {ex.Message}");
             pendingAction = null;
         }
         finally
