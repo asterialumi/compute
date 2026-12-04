@@ -3,7 +3,8 @@
 
 @if (IsOpen)
 {
-    <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+    var isTopAnchored = string.Equals(Anchor, "top", StringComparison.OrdinalIgnoreCase);
+    <div class="fixed inset-0 z-50 flex justify-center bg-black/75 backdrop-blur-xs @(isTopAnchored ? "items-start modal-backdrop-top px-4" : "items-center p-4")"
          role="dialog"
          aria-modal="true"
          aria-labelledby="@titleId"
@@ -11,8 +12,8 @@
         <div @ref="panelRef"
              tabindex="-1"
              @onclick:stopPropagation="true"
-             class="w-full @MaxWidthClass max-h-[90vh] overflow-y-auto rounded-lg border border-[#222d3b] bg-[#11171e] p-4 shadow-2xl">
-            <div class="flex items-start justify-between gap-3 pb-2.5 border-b border-[#222d3b]">
+             class="w-full @MaxWidthClass flex flex-col rounded-lg border border-[#222d3b] bg-[#11171e] shadow-2xl @(isTopAnchored ? "modal-panel-top px-4 py-3.5" : "max-h-[90dvh] p-4")">
+            <div class="shrink-0 flex items-start justify-between gap-3 pb-2 border-b border-[#222d3b]">
                 <h2 id="@titleId" class="text-base sm:text-lg font-semibold text-[#e6edf3]">@Title</h2>
                 <button type="button"
                         @onclick="RequestCloseAsync"
@@ -26,13 +27,13 @@
                 </button>
             </div>
 
-            <div data-dialog-body class="mt-2.5">
+            <div data-dialog-body class="dialog-scroll-body flex-1 min-h-0 overflow-y-auto mt-2 px-1.5 -mx-1.5 py-1">
                 @ChildContent
             </div>
 
             @if (FooterContent != null)
             {
-                <div class="flex items-center justify-end gap-3 mt-3 pt-3 border-t border-[#222d3b]">
+                <div class="shrink-0 flex items-center justify-end gap-3 mt-2.5 pt-2.5 border-t border-[#222d3b]">
                     @FooterContent
                 </div>
             }
@@ -44,6 +45,7 @@
     [Parameter] public bool IsOpen { get; set; }
     [Parameter] public string Title { get; set; } = "";
     [Parameter] public string MaxWidthClass { get; set; } = "max-w-lg";
+    [Parameter] public string Anchor { get; set; } = "center";
     [Parameter] public bool IsBusy { get; set; }
     [Parameter] public bool CloseOnBackdropClick { get; set; } = true;
     [Parameter] public EventCallback OnClose { get; set; }

@@ -188,11 +188,11 @@
     gap: 0.625rem;
     overflow-x: auto;
     scroll-snap-type: x mandatory;
-    scroll-padding-inline: 2px;
+    scroll-padding-inline: 4px;
     scrollbar-width: thin;
     scrollbar-color: var(--border-muted) transparent;
-    padding: 4px 2px;
-    margin: -4px -2px;
+    padding: 4px;
+    margin: -4px;
   }
 
   .type-card-item {
@@ -204,8 +204,24 @@
   @media (min-width: 640px) {
     .type-card-item {
       width: calc((100% - 1.25rem) / 3);
-      min-width: 12rem;
+      min-width: 11.25rem;
     }
+  }
+
+  .modal-backdrop-top {
+    --dialog-top-offset: max(1rem, 8vh);
+    --dialog-bottom-gap: 1rem;
+    padding-top: var(--dialog-top-offset);
+    padding-bottom: var(--dialog-bottom-gap);
+  }
+
+  .modal-panel-top {
+    max-height: calc(100vh - var(--dialog-top-offset) - var(--dialog-bottom-gap));
+    max-height: calc(100dvh - var(--dialog-top-offset) - var(--dialog-bottom-gap));
+  }
+
+  .dialog-scroll-body {
+    scroll-padding-block: 0.75rem;
   }
 
   .job-card {

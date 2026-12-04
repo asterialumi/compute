@@ -250,7 +250,17 @@
         openDialog: function (panel, dotNetRef) {
             const id = nextDialogId++;
             const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-            dialogStack.push({ id, panel, dotNetRef, previousFocus });
+            const body = panel ? panel.querySelector("[data-dialog-body]") : null;
+            const onBodyFocusIn = (e) => {
+                const target = e.target;
+                if (target instanceof HTMLElement && target !== body && typeof target.scrollIntoView === "function") {
+                    target.scrollIntoView({ behavior: "auto", block: "nearest", inline: "nearest" });
+                }
+            };
+            if (body) {
+                body.addEventListener("focusin", onBodyFocusIn);
+            }
+            dialogStack.push({ id, panel, dotNetRef, previousFocus, body, onBodyFocusIn });
 
             if (!dialogKeydownAttached) {
                 document.addEventListener("keydown", handleDialogKeydown, true);
@@ -285,6 +295,10 @@
             const idx = dialogStack.findIndex((d) => d.id === id);
             if (idx === -1) return;
             const [entry] = dialogStack.splice(idx, 1);
+
+            if (entry?.body && entry?.onBodyFocusIn) {
+                entry.body.removeEventListener("focusin", entry.onBodyFocusIn);
+            }
 
             if (dialogStack.length === 0 && dialogKeydownAttached) {
                 document.removeEventListener("keydown", handleDialogKeydown, true);
