@@ -626,13 +626,17 @@
                     </div>
 
                     <div>
-                        <label for="post-job-format" class="block text-xs font-medium text-[#8b9bb4] mb-1">Output Format</label>
-                        <select id="post-job-format" @bind="newJobOutputFormat"
+                        <div class="flex items-center justify-between gap-2 mb-1">
+                            <label for="post-job-format" class="text-xs font-medium text-[#8b9bb4]">Output Format</label>
+                            <span class="text-[11px] font-mono text-[#8b9bb4]">Default per type · changeable on export</span>
+                        </div>
+                        <select id="post-job-format"
+                                @bind="newJobOutputFormat"
+                                disabled="@isSaving"
                                 class="field w-full font-mono">
+                            <option value="plaintext">plaintext</option>
                             <option value="json">json</option>
                             <option value="csv">csv</option>
-                            <option value="binary">binary</option>
-                            <option value="plaintext">plaintext</option>
                         </select>
                     </div>
 
@@ -1350,7 +1354,7 @@
                 JobType = newJobType,
                 JobParams = jobParams,
                 InputRange = $"{start}..{end}",
-                OutputFormat = newJobOutputFormat,
+                OutputFormat = ResultExporter.NormalizeFormat(newJobOutputFormat),
                 OwnerLabel = ownerLabel,
                 Status = "open",
                 CreatedAt = DateTime.UtcNow
