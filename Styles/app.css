@@ -79,7 +79,10 @@
 
   .btn:disabled,
   .btn[aria-disabled="true"] {
-    opacity: 0.4;
+    opacity: 0.45;
+    background-color: var(--bg-subpanel);
+    border-color: var(--border-subtle);
+    color: var(--text-secondary);
   }
 
   .btn-primary {

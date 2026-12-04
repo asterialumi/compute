@@ -43,28 +43,25 @@
             }
         </div>
 
-        @if (jobOverview != null && ((!jobOverview.ArchivedAt.HasValue && jobOverview.DisplayStatus != "completed") || IsOwner))
+        @if (jobOverview != null)
         {
             @* Archive guard: active in_progress jobs cannot be archived until idle or completed. *@
             var isActiveInProgress = IsOwner && !jobOverview.ArchivedAt.HasValue && jobOverview.DisplayStatus == "in_progress";
             var archiveBlockedReason = "Cannot archive while actively in progress";
+            var donateBlockedReason = jobOverview.ArchivedAt.HasValue
+                ? "Archived"
+                : (jobOverview.DisplayStatus == "completed" ? "Completed" : null);
             <div class="flex flex-col items-start sm:items-end gap-1.5 sm:shrink-0">
-                <div class="flex flex-wrap items-center gap-3">
-                    @if (!jobOverview.ArchivedAt.HasValue && jobOverview.DisplayStatus != "completed")
-                    {
-                        <a href="volunteer?jobId=@jobOverview.Id"
-                           class="btn btn-primary">
-                            Donate a tab to this job
-                        </a>
-                    }
+                <div class="flex flex-wrap items-center justify-end gap-3">
                     @if (IsOwner)
                     {
                         @if (!jobOverview.ArchivedAt.HasValue)
                         {
                             <button type="button"
-                                    @onclick="() => PromptLifecycleAction(LifecycleAction.Archive)"
-                                    disabled="@(isMutating || isActiveInProgress)"
-                                    title="@(isActiveInProgress ? archiveBlockedReason : "Move job to Archived")"
+                                    @onclick="() => OnArchiveHeaderClick(isActiveInProgress)"
+                                    aria-disabled="@((isMutating || isActiveInProgress) ? "true" : null)"
+                                    title="@(isActiveInProgress ? "In progress" : "Move job to Archived")"
+                                    aria-label="@(isActiveInProgress ? "Archive disabled: In progress" : "Move job to Archived")"
                                     class="btn btn-secondary">
                                 Archive
                             </button>
@@ -84,6 +81,24 @@
                                 Delete
                             </button>
                         }
+                    }
+                    @if (donateBlockedReason != null)
+                    {
+                        <button type="button"
+                                @onclick="IgnoreDisabledClick"
+                                aria-disabled="true"
+                                title="@donateBlockedReason"
+                                aria-label="@($"Donate disabled: {donateBlockedReason}")"
+                                class="btn btn-primary">
+                            Donate a tab to this job
+                        </button>
+                    }
+                    else
+                    {
+                        <a href="volunteer?jobId=@jobOverview.Id"
+                           class="btn btn-primary">
+                            Donate a tab to this job
+                        </a>
                     }
                 </div>
                 @if (isActiveInProgress)
@@ -556,6 +571,14 @@
         jobOverview != null &&
         !string.IsNullOrWhiteSpace(myVolunteerLabel) &&
         string.Equals(jobOverview.OwnerLabel, myVolunteerLabel, StringComparison.Ordinal);
+
+    private void OnArchiveHeaderClick(bool isActiveInProgress)
+    {
+        if (isMutating || isActiveInProgress) return;
+        PromptLifecycleAction(LifecycleAction.Archive);
+    }
+
+    private static void IgnoreDisabledClick() { }
 
     private void PromptLifecycleAction(LifecycleAction action)
     {

@@ -245,7 +245,7 @@
                 var donePct = job.TotalChunks > 0 ? Math.Clamp((double)job.DoneChunks / job.TotalChunks * 100.0, 0, 100) : 0;
                 var runPct = job.TotalChunks > 0 ? Math.Clamp((double)job.RunningChunks / job.TotalChunks * 100.0, 0, Math.Max(0, 100 - donePct)) : 0;
                 var isActiveInProgress = job.DisplayStatus == "in_progress";
-                var archiveBlockedReason = "Cannot archive while actively in progress";
+                var isDonateBlocked = job.DisplayStatus == "completed";
                 var cardAnimationClass = enteredCardIds.Contains(job.Id)
                     ? "card-enter"
                     : (changedCardIds.Contains(job.Id) ? "card-changed" : "");
@@ -345,54 +345,47 @@
                     </div>
 
                     <!-- Card Actions (footer passes pointer events through to stretched link; only buttons capture clicks) -->
-                    <div class="relative z-10 pointer-events-none pt-3 border-t border-[#222d3b] flex items-center justify-between gap-2 min-h-[2.25rem]">
-                        <div class="flex items-center gap-2 min-h-[2.25rem]">
-                            @if (!job.ArchivedAt.HasValue && job.DisplayStatus != "completed")
+                    <div class="relative z-10 pointer-events-none pt-3 border-t border-[#222d3b]">
+                        <div class="flex items-center justify-end gap-2 min-h-[2.25rem]">
+                            @if (!job.ArchivedAt.HasValue)
                             {
-                                <button type="button"
-                                        @onclick="() => DonateToJob(job.Id)"
-                                        class="btn btn-primary relative z-10 pointer-events-auto">
-                                    Donate
-                                </button>
-                            }
-                        </div>
-
-                        @if (IsOwner(job))
-                        {
-                            <div class="flex items-center gap-2">
-                                @if (!job.ArchivedAt.HasValue)
+                                @if (IsOwner(job))
                                 {
                                     @* Archive guard: active in_progress jobs cannot be archived until idle or completed. *@
-                                    @if (isActiveInProgress)
-                                    {
-                                        <span class="text-[11px] font-mono text-[#8b9bb4] whitespace-nowrap" title="@archiveBlockedReason">In progress</span>
-                                    }
                                     <button type="button"
-                                            @onclick="() => PromptAction(job, LifecycleAction.Archive)"
-                                            disabled="@(isMutating || isActiveInProgress)"
-                                            title="@(isActiveInProgress ? archiveBlockedReason : "Move job to Archived")"
-                                            aria-label="@(isActiveInProgress ? $"Archive disabled: {archiveBlockedReason}" : $"Archive job {job.Id}")"
+                                            @onclick="() => OnArchiveCardClick(job)"
+                                            aria-disabled="@((isMutating || isActiveInProgress) ? "true" : null)"
+                                            title="@(isActiveInProgress ? "In progress" : "Move job to Archived")"
+                                            aria-label="@(isActiveInProgress ? "Archive disabled: In progress" : $"Archive job {job.Id}")"
                                             class="btn btn-secondary relative z-10 pointer-events-auto">
                                         Archive
                                     </button>
                                 }
-                                else
-                                {
-                                    <button type="button"
-                                            @onclick="() => PromptAction(job, LifecycleAction.Restore)"
-                                            disabled="@isMutating"
-                                            class="btn btn-secondary relative z-10 pointer-events-auto">
-                                        Restore
-                                    </button>
-                                    <button type="button"
-                                            @onclick="() => PromptAction(job, LifecycleAction.Delete)"
-                                            disabled="@isMutating"
-                                            class="btn btn-danger relative z-10 pointer-events-auto">
-                                        Delete
-                                    </button>
-                                }
-                            </div>
-                        }
+                                <button type="button"
+                                        @onclick="() => OnDonateCardClick(job)"
+                                        aria-disabled="@((isMutating || isDonateBlocked) ? "true" : null)"
+                                        title="@(isDonateBlocked ? "Completed" : "Donate a tab to this job")"
+                                        aria-label="@(isDonateBlocked ? "Donate disabled: Completed" : $"Donate to job {job.Id}")"
+                                        class="btn btn-primary relative z-10 pointer-events-auto">
+                                    Donate
+                                </button>
+                            }
+                            else if (IsOwner(job))
+                            {
+                                <button type="button"
+                                        @onclick="() => PromptAction(job, LifecycleAction.Restore)"
+                                        disabled="@isMutating"
+                                        class="btn btn-secondary relative z-10 pointer-events-auto">
+                                    Restore
+                                </button>
+                                <button type="button"
+                                        @onclick="() => PromptAction(job, LifecycleAction.Delete)"
+                                        disabled="@isMutating"
+                                        class="btn btn-danger relative z-10 pointer-events-auto">
+                                    Delete
+                                </button>
+                            }
+                        </div>
                     </div>
                 </article>
             }
@@ -1096,6 +1089,18 @@
         {
             isMutating = false;
         }
+    }
+
+    private void OnArchiveCardClick(JobOverview job)
+    {
+        if (isMutating || job.DisplayStatus == "in_progress") return;
+        PromptAction(job, LifecycleAction.Archive);
+    }
+
+    private void OnDonateCardClick(JobOverview job)
+    {
+        if (isMutating || job.DisplayStatus == "completed") return;
+        DonateToJob(job.Id);
     }
 
     private void DonateToJob(long jobId)
