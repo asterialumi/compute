@@ -175,6 +175,36 @@
   select.field.field-active {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23e5b83a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
   }
+
+  .job-card {
+    border-color: var(--border-subtle);
+    background-color: var(--bg-panel);
+  }
+
+  .job-card-title {
+    color: var(--text-primary);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .job-card {
+      transition: border-color 150ms ease, background-color 150ms ease;
+    }
+
+    .job-card-title {
+      transition: color 150ms ease;
+    }
+  }
+
+  @media (hover: hover) {
+    .job-card:hover {
+      border-color: rgb(229 184 58 / 0.5);
+      background-color: var(--bg-subpanel);
+    }
+
+    .job-card:hover .job-card-title {
+      color: var(--firefly-amber);
+    }
+  }
 }
 
 @keyframes firefly-pulse {

@@ -251,12 +251,12 @@
                     : (changedCardIds.Contains(job.Id) ? "card-changed" : "");
 
                 <article @key="job.Id"
-                         class="relative rounded-lg border border-[#222d3b] bg-[#11171e] p-5 hover:border-[#2d3b4e] transition-colors flex flex-col justify-between gap-4 @cardAnimationClass">
+                         class="job-card relative rounded-lg border p-5 flex flex-col justify-between gap-4 @cardAnimationClass">
                     <div class="space-y-3">
                         <!-- Title (largest text, whole-card link via stretched ::after) -->
                         <h2 class="min-w-0">
                             <a href="jobs/@job.Id"
-                               class="block text-lg font-semibold text-[#e6edf3] hover:text-[#e5b83a] transition-colors leading-snug break-words rounded after:absolute after:inset-0 after:content-['']">
+                               class="job-card-title block text-lg font-semibold leading-snug break-words rounded after:absolute after:inset-0 after:content-['']">
                                 @job.Title
                             </a>
                         </h2>
