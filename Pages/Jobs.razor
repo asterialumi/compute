@@ -425,6 +425,10 @@
                 </div>
 
                 <div class="space-y-4 mt-4">
+                    @{
+                        var rangeValid = TryGetValidatedRange(out _, out _, out var rangeTotal, out var rangeValidationError);
+                        var isRangeFieldsInvalid = !rangeValid;
+                    }
                     @if (!string.IsNullOrEmpty(modalErrorMessage))
                     {
                         <div class="p-3 rounded-md border border-red-500/30 bg-red-950/30 text-red-300 text-xs">
@@ -491,24 +495,72 @@
 
                     @if (newJobType == "hash_search")
                     {
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                                <label for="post-hash-seed" class="block text-xs font-medium text-[#8b9bb4] mb-1">Seed</label>
-                                <input id="post-hash-seed" @bind="newHashSeed" @bind:event="oninput" placeholder="compute"
-                                       class="field w-full px-3 font-mono" />
+                        var hashValidationError = GetHashValidationError();
+                        var seedInvalid = string.IsNullOrWhiteSpace(newHashSeed);
+                        var prefixError = GetHashPrefixError();
+                        var prefixValid = prefixError == null;
+                        var trimmedPrefix = newHashPrefix.Trim();
+                        <div class="space-y-2">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label for="post-hash-seed" class="block text-xs font-medium text-[#8b9bb4] mb-1">Seed</label>
+                                    <input id="post-hash-seed"
+                                           @bind="newHashSeed"
+                                           @bind:event="oninput"
+                                           disabled="@isSaving"
+                                           aria-invalid="@(seedInvalid ? "true" : null)"
+                                           placeholder="compute"
+                                           class="field w-full px-3 font-mono @(seedInvalid ? "border-red-500/60" : "")" />
+                                </div>
+                                <div>
+                                    <label for="post-hash-prefix" class="block text-xs font-medium text-[#8b9bb4] mb-1">
+                                        Hex Prefix (1–@MaxHashPrefixLength)
+                                    </label>
+                                    <input id="post-hash-prefix"
+                                           @bind="newHashPrefix"
+                                           @bind:event="oninput"
+                                           disabled="@isSaving"
+                                           aria-invalid="@(!prefixValid ? "true" : null)"
+                                           placeholder="0000"
+                                           class="field w-full px-3 font-mono @(!prefixValid ? "border-red-500/60" : "")" />
+                                </div>
                             </div>
-                            <div>
-                                <label for="post-hash-prefix" class="block text-xs font-medium text-[#8b9bb4] mb-1">Hex Prefix</label>
-                                <input id="post-hash-prefix" @bind="newHashPrefix" @bind:event="oninput" placeholder="0000"
-                                       class="field w-full px-3 font-mono" />
+
+                            <div class="min-h-[3.5rem] text-xs font-mono bg-[#0b0f14] p-2.5 rounded border border-[#222d3b] space-y-1">
+                                @if (hashValidationError != null)
+                                {
+                                    <p class="text-red-300" role="alert">@hashValidationError</p>
+                                    <p class="text-[#8b9bb4]/75">Enter a seed and 1–@MaxHashPrefixLength hex digits (0–9, a–f).</p>
+                                }
+                                else
+                                {
+                                    var expectedTries = GetExpectedHashTries(trimmedPrefix.Length);
+                                    var matchChance = rangeValid ? ComputeHashMatchChance(rangeTotal, expectedTries) : 0.0;
+                                    var isRangeTooSmall = rangeValid && rangeTotal < expectedTries / 4.0;
+                                    <p class="text-[#8b9bb4]">
+                                        Expected tries: ~@expectedTries.ToString("N0", CultureInfo.InvariantCulture)
+                                        @if (rangeValid)
+                                        {
+                                            <span> · match chance: @FormatMatchChance(matchChance)</span>
+                                        }
+                                    </p>
+                                    @if (isRangeTooSmall)
+                                    {
+                                        <p class="text-[#e5b83a]">
+                                            Warning: Range is far smaller than expected tries; a match is unlikely.
+                                        </p>
+                                    }
+                                    else
+                                    {
+                                        <p class="text-[#8b9bb4]/80">
+                                            All chunks run to find the lowest matching nonce.
+                                        </p>
+                                    }
+                                }
                             </div>
                         </div>
                     }
 
-                    @{
-                        var rangeValid = TryGetValidatedRange(out _, out _, out var rangeTotal, out var rangeValidationError);
-                        var isRangeFieldsInvalid = !rangeValid;
-                    }
                     <div class="space-y-2">
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <span class="text-xs font-medium text-[#8b9bb4]">
@@ -678,6 +730,7 @@
 
     private const int SearchDebounceMs = 300;
     private const int PageSize = 12;
+    private const int MaxHashPrefixLength = 12;
 
     private List<JobOverview> jobs = new();
     private string? myVolunteerLabel;
@@ -1155,17 +1208,66 @@
         }
         if (newJobType == "hash_search")
         {
-            if (string.IsNullOrWhiteSpace(newHashSeed))
+            var hashError = GetHashValidationError();
+            if (hashError != null)
             {
-                return "Seed is required for SHA-256 prefix search.";
-            }
-            var prefix = newHashPrefix.Trim();
-            if (!IsHexString(prefix) || prefix.Length > 16)
-            {
-                return "Hex prefix must be 1 to 16 hexadecimal characters (0-9, a-f).";
+                return hashError;
             }
         }
         return null;
+    }
+
+    private string? GetHashPrefixError()
+    {
+        var prefix = newHashPrefix.Trim();
+        if (string.IsNullOrEmpty(prefix))
+        {
+            return "Hex prefix is required.";
+        }
+        if (!IsHexString(prefix))
+        {
+            return "Hex prefix may only contain hexadecimal characters (0–9, a–f).";
+        }
+        if (prefix.Length > MaxHashPrefixLength)
+        {
+            return $"Hex prefix must be at most {MaxHashPrefixLength} characters.";
+        }
+        return null;
+    }
+
+    private string? GetHashValidationError()
+    {
+        if (string.IsNullOrWhiteSpace(newHashSeed))
+        {
+            return "Seed is required for SHA-256 prefix search.";
+        }
+        return GetHashPrefixError();
+    }
+
+    private static long GetExpectedHashTries(int prefixLength) =>
+        1L << (4 * Math.Clamp(prefixLength, 1, MaxHashPrefixLength));
+
+    private static double ComputeHashMatchChance(long rangeTotal, long expectedTries)
+    {
+        if (rangeTotal <= 0 || expectedTries <= 0) return 0.0;
+        if (expectedTries == 1) return 1.0;
+
+        var p = 1.0 / expectedTries;
+        if (expectedTries <= 16_777_216)
+        {
+            return Math.Clamp(1.0 - Math.Pow(1.0 - p, rangeTotal), 0.0, 1.0);
+        }
+
+        var ratio = (double)rangeTotal / expectedTries;
+        return ratio < 1e-6 ? ratio : Math.Clamp(1.0 - Math.Exp(-ratio), 0.0, 1.0);
+    }
+
+    private static string FormatMatchChance(double chance)
+    {
+        if (chance >= 0.9995) return ">99.9%";
+        if (chance >= 0.01) return $"{(chance * 100.0).ToString("0.0", CultureInfo.InvariantCulture)}%";
+        if (chance >= 0.0001) return $"{(chance * 100.0).ToString("0.00", CultureInfo.InvariantCulture)}%";
+        return "<0.01%";
     }
 
     private string GetChunkEstimateText()
@@ -1223,18 +1325,14 @@
         string? jobParams = null;
         if (newJobType == "hash_search")
         {
+            var hashError = GetHashValidationError();
+            if (hashError != null)
+            {
+                modalErrorMessage = hashError;
+                return;
+            }
             var seed = newHashSeed.Trim();
             var prefix = newHashPrefix.Trim().ToLowerInvariant();
-            if (string.IsNullOrEmpty(seed))
-            {
-                modalErrorMessage = "Seed is required for SHA-256 prefix search.";
-                return;
-            }
-            if (!IsHexString(prefix) || prefix.Length > 16)
-            {
-                modalErrorMessage = "Hex prefix must be 1 to 16 hexadecimal characters (0-9, a-f).";
-                return;
-            }
             jobParams = JsonSerializer.Serialize(new { seed, prefix });
         }
 
