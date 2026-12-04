@@ -76,6 +76,19 @@ The Jobs dashboard (`/` and `/jobs`) queries `public.job_overview` so card count
 
 ---
 
+## Post-Job Form
+
+The **Post new job** dialog creates a job stamped with your browser's `owner_label` and splits its range into `work_chunks`:
+
+* **Job Type Picker**: Choose between **Count primes**, **Collatz longest**, and **SHA-256 search** cards. Switching job types sets the default range (`2..1,000,000`, `1..100,000`, or `0..1,048,575`) and preselects the output format (`plaintext` for primes; `json` for Collatz and SHA-256 search).
+* **From / To Range & Presets**: Separate **From** and **To** inputs accept decimal integers or `0x` hex literals, format valid bounds with thousands separators on blur, validate `From <= To` and per-type limits live (`50,000,000` max end for primes, `10,000,000` for Collatz, `100,000,000` max nonce span for SHA-256 search), and save normalized `start..end` decimal strings. Preset chips (`10K`, `100K`, `1M`, `10M`) set `From` to the type default and `To` to the preset value (clamped to per-type caps).
+* **Chunk Count Slider**: Synced slider and number input (`1`–`500`, default `15`, capped at the range length) with a live per-chunk size estimate and a soft hint above `200` chunks.
+* **Hash Prefix Difficulty Hint**: For `hash_search`, validates a non-empty seed and `1`–`12` hex characters (`0–9`, `a–f`), shows expected tries (`16^length`) and match probability over the range, and warns when the range is far smaller than expected tries.
+* **Output Format**: Choose `plaintext`, `json`, or `csv` at creation time (changeable when exporting).
+* **Accessible Dialogs & Toasts**: All dialogs use the shared `ModalDialog` shell (`role="dialog"`, `aria-modal`, focus trap, Esc to close, focus return to opener, backdrop close only when no form input would be lost), and lifecycle/post actions report through polite auto-dismissing toasts.
+
+---
+
 ## Inspect Page & Result Export
 
 The Job Details (Inspect) page presents job progress results-first:
@@ -83,7 +96,7 @@ The Job Details (Inspect) page presents job progress results-first:
 * **Results-First Layout**: Title and actions, metadata strip, the **Result** panel (with a large monospace headline, type-specific supporting context, `PARTIAL` / `FINAL` badge, and compact volunteer/elapsed/chunk counters), **Chunk Field**, and **Work Units Telemetry**.
 * **Chunk Field Cells**: Up to 48 chunks render as larger cells displaying both the chunk index and per-chunk result (`count_primes` count, `collatz_longest` steps, `hash_search` `match` or `—`). Above 48 chunks, cells switch to compact index-only tiles with results in tooltips and the Chunk Inspector.
 * **Visibility-Aware Live Polling**: Polls every 5 seconds while the browser tab is visible, pauses when hidden, refreshes immediately on return, and highlights changed cells and totals (`Live · updated Ns ago`).
-* **Export**: Available for both partial (**Export partial**) and completed (**Export**) jobs in `json`, `csv`, or `plaintext` (`compute-job-{id}-{job_type}.{ext}`), defaulting to the job's output format (`binary` falls back to `json`).
+* **Export**: Available for both partial (**Export partial**) and completed (**Export**) jobs in `json`, `csv`, or `plaintext` (`compute-job-{id}-{job_type}.{ext}`), defaulting to the job's saved output format (unsupported legacy values fall back to `json`).
   * `json`: `{ job, result: { status, ... }, stats, chunks: [...] }`
   * `csv`: per-chunk rows (`chunk_index,input_slice,status,volunteer_label,completed_at,result_data`) plus a final `TOTAL` row
   * `plaintext`: summary header followed by per-chunk lines
