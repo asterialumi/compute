@@ -1,5 +1,6 @@
 @page "/"
 @page "/jobs"
+@using System.Globalization
 @using System.Text.Json
 @using Compute.Services
 @using Supabase.Postgrest.Interfaces
@@ -432,9 +433,9 @@
                     }
 
                     <div>
-                        <label class="block text-xs font-medium text-[#8b9bb4] mb-1">Job Type</label>
-                        <select value="@newJobType" @onchange="OnJobTypeChanged"
-                                class="w-full font-mono rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] focus:border-[#e5b83a]">
+                        <label for="post-job-type" class="block text-xs font-medium text-[#8b9bb4] mb-1">Job Type</label>
+                        <select id="post-job-type" value="@newJobType" @onchange="OnJobTypeChanged"
+                                class="field w-full font-mono">
                             <option value="count_primes">count_primes — Count Primes (Segmented Sieve)</option>
                             <option value="collatz_longest">collatz_longest — Collatz Longest Chain</option>
                             <option value="hash_search">hash_search — SHA-256 Prefix Search</option>
@@ -442,51 +443,111 @@
                     </div>
 
                     <div>
-                        <label class="block text-xs font-medium text-[#8b9bb4] mb-1">Job Title</label>
-                        <input @bind="newJobTitle" placeholder="e.g. SHA-256 prefix search (0000)"
-                               class="w-full rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] placeholder-[#8b9bb4]/40 focus:border-[#e5b83a]" />
+                        <label for="post-job-title" class="block text-xs font-medium text-[#8b9bb4] mb-1">Job Title</label>
+                        <input id="post-job-title" @bind="newJobTitle" @bind:event="oninput" placeholder="e.g. SHA-256 prefix search (0000)"
+                               class="field w-full px-3" />
                     </div>
 
                     @if (newJobType == "hash_search")
                     {
-                        <div class="grid grid-cols-2 gap-3">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                                <label class="block text-xs font-medium text-[#8b9bb4] mb-1">Seed</label>
-                                <input @bind="newHashSeed" placeholder="compute"
-                                       class="w-full font-mono rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] placeholder-[#8b9bb4]/40 focus:border-[#e5b83a]" />
+                                <label for="post-hash-seed" class="block text-xs font-medium text-[#8b9bb4] mb-1">Seed</label>
+                                <input id="post-hash-seed" @bind="newHashSeed" @bind:event="oninput" placeholder="compute"
+                                       class="field w-full px-3 font-mono" />
                             </div>
                             <div>
-                                <label class="block text-xs font-medium text-[#8b9bb4] mb-1">Hex Prefix</label>
-                                <input @bind="newHashPrefix" placeholder="0000"
-                                       class="w-full font-mono rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] placeholder-[#8b9bb4]/40 focus:border-[#e5b83a]" />
+                                <label for="post-hash-prefix" class="block text-xs font-medium text-[#8b9bb4] mb-1">Hex Prefix</label>
+                                <input id="post-hash-prefix" @bind="newHashPrefix" @bind:event="oninput" placeholder="0000"
+                                       class="field w-full px-3 font-mono" />
                             </div>
                         </div>
                     }
 
-                    <div class="grid grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-xs font-medium text-[#8b9bb4] mb-1">
+                    @{
+                        var rangeValid = TryGetValidatedRange(out _, out _, out var rangeTotal, out var rangeValidationError);
+                        var isRangeFieldsInvalid = !rangeValid;
+                    }
+                    <div class="space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-xs font-medium text-[#8b9bb4]">
                                 @(newJobType == "hash_search" ? "Nonce Range" : "Input Range")
-                            </label>
-                            <input @bind="newJobRange" @bind:event="oninput" placeholder="e.g. 2..1000000 or 0x0..0xFFFFF"
-                                   class="w-full font-mono rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] placeholder-[#8b9bb4]/40 focus:border-[#e5b83a]" />
+                            </span>
+                            <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Range presets">
+                                @foreach (var preset in RangePresets)
+                                {
+                                    var isPresetActive = IsPresetActive(preset.Value);
+                                    <button type="button"
+                                            @onclick="() => ApplyRangePreset(preset.Value)"
+                                            disabled="@isSaving"
+                                            aria-pressed="@isPresetActive"
+                                            class="btn @(isPresetActive ? "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a] hover:bg-[#e5b83a]/15" : "btn-secondary") px-2.5 text-xs font-mono">
+                                        <span class="inline-block h-1.5 w-1.5 rounded-full @(isPresetActive ? "bg-[#e5b83a]" : "bg-[#2d3b4e]")" aria-hidden="true"></span>
+                                        <span>@preset.Label</span>
+                                    </button>
+                                }
+                            </div>
                         </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label for="post-job-from" class="block text-xs font-medium text-[#8b9bb4] mb-1">From</label>
+                                <input id="post-job-from"
+                                       type="text"
+                                       inputmode="numeric"
+                                       value="@newJobFromInput"
+                                       @oninput="OnFromInput"
+                                       @onblur="OnFromBlur"
+                                       disabled="@isSaving"
+                                       aria-invalid="@(isRangeFieldsInvalid ? "true" : null)"
+                                       placeholder="@RangeParser.FormatBound(RangeParser.GetDefaultFrom(newJobType))"
+                                       class="field w-full px-3 font-mono @(isRangeFieldsInvalid ? "border-red-500/60" : "")" />
+                            </div>
+                            <div>
+                                <label for="post-job-to" class="block text-xs font-medium text-[#8b9bb4] mb-1">To</label>
+                                <input id="post-job-to"
+                                       type="text"
+                                       inputmode="numeric"
+                                       value="@newJobToInput"
+                                       @oninput="OnToInput"
+                                       @onblur="OnToBlur"
+                                       disabled="@isSaving"
+                                       aria-invalid="@(isRangeFieldsInvalid ? "true" : null)"
+                                       placeholder="@RangeParser.FormatBound(RangeParser.GetDefaultTo(newJobType))"
+                                       class="field w-full px-3 font-mono @(isRangeFieldsInvalid ? "border-red-500/60" : "")" />
+                            </div>
+                        </div>
+
+                        <div class="min-h-[2.25rem] flex items-start text-xs font-mono">
+                            @if (rangeValid)
+                            {
+                                <span class="text-[#8b9bb4]">
+                                    @(rangeTotal == 1 ? "1 value" : $"{rangeTotal:N0} values") (decimal or 0x hex accepted)
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="text-red-300" role="alert">@rangeValidationError</span>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                            <label class="block text-xs font-medium text-[#8b9bb4] mb-1">Output Format</label>
-                            <select @bind="newJobOutputFormat"
-                                    class="w-full font-mono rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] focus:border-[#e5b83a]">
+                            <label for="post-job-format" class="block text-xs font-medium text-[#8b9bb4] mb-1">Output Format</label>
+                            <select id="post-job-format" @bind="newJobOutputFormat"
+                                    class="field w-full font-mono">
                                 <option value="json">json</option>
                                 <option value="csv">csv</option>
                                 <option value="binary">binary</option>
                                 <option value="plaintext">plaintext</option>
                             </select>
                         </div>
-                    </div>
-
-                    <div>
-                        <label class="block text-xs font-medium text-[#8b9bb4] mb-1">Chunks Count (1–500)</label>
-                        <input @bind="newJobChunkCount" @bind:event="oninput" type="number" min="1" max="500"
-                               class="w-full font-mono rounded-md border border-[#222d3b] bg-[#0b0f14] px-3 py-2 text-sm text-[#e6edf3] focus:border-[#e5b83a]" />
+                        <div>
+                            <label for="post-job-chunks" class="block text-xs font-medium text-[#8b9bb4] mb-1">Chunks Count (1–500)</label>
+                            <input id="post-job-chunks" @bind="newJobChunkCount" @bind:event="oninput" type="number" min="1" max="500"
+                                   class="field w-full px-3 font-mono" />
+                        </div>
                     </div>
 
                     <div class="text-xs text-[#8b9bb4] font-mono bg-[#0b0f14] p-2.5 rounded border border-[#222d3b] space-y-1">
@@ -498,14 +559,20 @@
                     </div>
                 </div>
 
+                @{
+                    var submitBlockedReason = GetCreateDisabledReason();
+                }
                 <div class="flex items-center justify-end space-x-3 mt-6 pt-4 border-t border-[#222d3b]">
-                    <button @onclick="() => showCreateModal = false"
+                    <button type="button"
+                            @onclick="() => showCreateModal = false"
                             disabled="@isSaving"
                             class="btn btn-secondary">
                         Cancel
                     </button>
-                    <button @onclick="CreateJob"
-                            disabled="@isSaving"
+                    <button type="button"
+                            @onclick="CreateJob"
+                            aria-disabled="@((isSaving || submitBlockedReason != null) ? "true" : null)"
+                            title="@(isSaving ? "Posting job..." : (submitBlockedReason ?? "Post job"))"
                             class="btn btn-primary">
                         @(isSaving ? "Posting & slicing..." : "Post job")
                     </button>
@@ -562,11 +629,20 @@
     private string? errorMessage;
     private string? statusMessage;
 
+    private static readonly (string Label, long Value)[] RangePresets =
+    {
+        ("10K", 10_000L),
+        ("100K", 100_000L),
+        ("1M", 1_000_000L),
+        ("10M", 10_000_000L)
+    };
+
     private bool showCreateModal = false;
     private string? modalErrorMessage;
     private string newJobType = "count_primes";
     private string newJobTitle = "";
-    private string newJobRange = "2..1000000";
+    private string newJobFromInput = "2";
+    private string newJobToInput = "1,000,000";
     private string newHashSeed = "compute";
     private string newHashPrefix = "0000";
     private string newJobOutputFormat = "plaintext";
@@ -830,31 +906,110 @@
         newJobType = e.Value?.ToString() ?? "count_primes";
         modalErrorMessage = null;
 
-        switch (newJobType)
+        newJobOutputFormat = newJobType == "count_primes" ? "plaintext" : "json";
+        newJobFromInput = RangeParser.FormatBound(RangeParser.GetDefaultFrom(newJobType));
+        newJobToInput = RangeParser.FormatBound(RangeParser.GetDefaultTo(newJobType));
+    }
+
+    private void OnFromInput(ChangeEventArgs e)
+    {
+        newJobFromInput = e.Value?.ToString() ?? "";
+        modalErrorMessage = null;
+    }
+
+    private void OnToInput(ChangeEventArgs e)
+    {
+        newJobToInput = e.Value?.ToString() ?? "";
+        modalErrorMessage = null;
+    }
+
+    private void OnFromBlur(FocusEventArgs e)
+    {
+        if (RangeParser.TryParseBound(newJobFromInput, out var value, out _))
         {
-            case "count_primes":
-                newJobOutputFormat = "plaintext";
-                newJobRange = "2..1000000";
-                break;
-            case "collatz_longest":
-                newJobOutputFormat = "json";
-                newJobRange = "1..100000";
-                break;
-            case "hash_search":
-                newJobOutputFormat = "json";
-                newJobRange = "0x000000..0x0FFFFF";
-                break;
+            newJobFromInput = RangeParser.FormatBound(value);
         }
+    }
+
+    private void OnToBlur(FocusEventArgs e)
+    {
+        if (RangeParser.TryParseBound(newJobToInput, out var value, out _))
+        {
+            newJobToInput = RangeParser.FormatBound(value);
+        }
+    }
+
+    private void ApplyRangePreset(long presetValue)
+    {
+        if (isSaving) return;
+        modalErrorMessage = null;
+        var defaultFrom = RangeParser.GetDefaultFrom(newJobType);
+        var presetTo = RangeParser.GetPresetTo(newJobType, presetValue);
+        newJobFromInput = RangeParser.FormatBound(defaultFrom);
+        newJobToInput = RangeParser.FormatBound(presetTo);
+    }
+
+    private bool IsPresetActive(long presetValue)
+    {
+        if (!RangeParser.TryParseBounds(newJobFromInput, newJobToInput, out var start, out var end, out _))
+        {
+            return false;
+        }
+        return start == RangeParser.GetDefaultFrom(newJobType) &&
+               end == RangeParser.GetPresetTo(newJobType, presetValue);
+    }
+
+    private bool TryGetValidatedRange(out long start, out long end, out long totalValues, out string? error)
+    {
+        totalValues = 0;
+        if (!RangeParser.TryParseBounds(newJobFromInput, newJobToInput, out start, out end, out error))
+        {
+            return false;
+        }
+        if (!RangeParser.ValidateForJobType(newJobType, start, end, out error))
+        {
+            return false;
+        }
+        totalValues = end - start + 1;
+        return true;
+    }
+
+    private string? GetCreateDisabledReason()
+    {
+        if (string.IsNullOrWhiteSpace(newJobTitle))
+        {
+            return "Job title is required.";
+        }
+        if (!TryGetValidatedRange(out _, out _, out _, out var rangeError))
+        {
+            return rangeError;
+        }
+        if (newJobChunkCount < RangeParser.MinChunks || newJobChunkCount > RangeParser.MaxChunks)
+        {
+            return $"Chunks Count must be between {RangeParser.MinChunks} and {RangeParser.MaxChunks}.";
+        }
+        if (newJobType == "hash_search")
+        {
+            if (string.IsNullOrWhiteSpace(newHashSeed))
+            {
+                return "Seed is required for SHA-256 prefix search.";
+            }
+            var prefix = newHashPrefix.Trim();
+            if (!IsHexString(prefix) || prefix.Length > 16)
+            {
+                return "Hex prefix must be 1 to 16 hexadecimal characters (0-9, a-f).";
+            }
+        }
+        return null;
     }
 
     private string GetChunkEstimateText()
     {
-        if (!RangeParser.TryParseRange(newJobRange, out var start, out var end, out _))
+        if (!TryGetValidatedRange(out _, out _, out var total, out _))
         {
-            return "Enter a valid start..end range to preview chunk size.";
+            return "Enter a valid From and To range to preview chunk size.";
         }
 
-        var total = end - start + 1;
         var clamped = Math.Clamp(newJobChunkCount, RangeParser.MinChunks, RangeParser.MaxChunks);
         if (clamped > total)
         {
@@ -876,6 +1031,7 @@
 
     private async Task CreateJob()
     {
+        if (isSaving) return;
         modalErrorMessage = null;
 
         if (string.IsNullOrWhiteSpace(newJobTitle))
@@ -884,8 +1040,7 @@
             return;
         }
 
-        if (!RangeParser.TryParseRange(newJobRange, out var start, out var end, out var rangeErr) ||
-            !RangeParser.ValidateForJobType(newJobType, start, end, out rangeErr))
+        if (!TryGetValidatedRange(out var start, out var end, out _, out var rangeErr))
         {
             modalErrorMessage = rangeErr;
             return;
@@ -928,7 +1083,7 @@
                 Title = newJobTitle.Trim(),
                 JobType = newJobType,
                 JobParams = jobParams,
-                InputRange = newJobRange.Trim(),
+                InputRange = $"{start}..{end}",
                 OutputFormat = newJobOutputFormat,
                 OwnerLabel = ownerLabel,
                 Status = "open",
@@ -981,7 +1136,8 @@
             // Reset modal state
             newJobTitle = "";
             newJobType = "count_primes";
-            newJobRange = "2..1000000";
+            newJobFromInput = RangeParser.FormatBound(RangeParser.GetDefaultFrom(newJobType));
+            newJobToInput = RangeParser.FormatBound(RangeParser.GetDefaultTo(newJobType));
             newJobOutputFormat = "plaintext";
             newJobChunkCount = 15;
             modalErrorMessage = null;

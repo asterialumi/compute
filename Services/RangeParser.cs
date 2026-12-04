@@ -7,6 +7,36 @@ public static class RangeParser
     public const int MinChunks = 1;
     public const int MaxChunks = 500;
     public const long MaxJsSafeInteger = 9_007_199_254_740_991L;
+    public const long MaxPrimesEnd = 50_000_000L;
+    public const long MaxCollatzEnd = 10_000_000L;
+    public const long MaxHashSpan = 100_000_000L;
+
+    public static long GetDefaultFrom(string jobType) => jobType switch
+    {
+        "count_primes" => 2L,
+        "collatz_longest" => 1L,
+        _ => 0L
+    };
+
+    public static long GetDefaultTo(string jobType) => jobType switch
+    {
+        "count_primes" => 1_000_000L,
+        "collatz_longest" => 100_000L,
+        _ => 1_048_575L
+    };
+
+    public static long GetPresetTo(string jobType, long presetValue)
+    {
+        var defaultFrom = GetDefaultFrom(jobType);
+        var maxTo = jobType switch
+        {
+            "count_primes" => MaxPrimesEnd,
+            "collatz_longest" => MaxCollatzEnd,
+            "hash_search" => defaultFrom + MaxHashSpan - 1,
+            _ => MaxJsSafeInteger
+        };
+        return Math.Clamp(presetValue, defaultFrom, maxTo);
+    }
 
     public static bool TryParseRange(string? input, out long start, out long end, out string? error)
     {
@@ -27,32 +57,44 @@ public static class RangeParser
             return false;
         }
 
-        if (!TryParseBound(parts[0], out start, out var startErr))
+        return TryParseBounds(parts[0], parts[1], out start, out end, out error);
+    }
+
+    public static bool TryParseBounds(string? fromRaw, string? toRaw, out long start, out long end, out string? error)
+    {
+        start = 0;
+        end = 0;
+        error = null;
+
+        if (!TryParseBound(fromRaw, out start, out var startErr))
         {
-            error = $"Invalid range start: {startErr}";
+            error = $"Invalid From value: {startErr}";
             return false;
         }
 
-        if (!TryParseBound(parts[1], out end, out var endErr))
+        if (!TryParseBound(toRaw, out end, out var endErr))
         {
-            error = $"Invalid range end: {endErr}";
+            error = $"Invalid To value: {endErr}";
             return false;
         }
 
         if (start > end)
         {
-            error = "Range start must be less than or equal to range end.";
+            error = "From must be less than or equal to To.";
             return false;
         }
 
         return true;
     }
 
-    private static bool TryParseBound(string raw, out long value, out string? error)
+    public static string FormatBound(long value) =>
+        value.ToString("N0", CultureInfo.InvariantCulture);
+
+    public static bool TryParseBound(string? raw, out long value, out string? error)
     {
         value = 0;
         error = null;
-        var s = raw.Trim();
+        var s = raw?.Trim() ?? "";
 
         if (string.IsNullOrEmpty(s))
         {
@@ -71,7 +113,7 @@ public static class RangeParser
             return true;
         }
 
-        if (!long.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out value) || value < 0)
+        if (!long.TryParse(s, NumberStyles.Integer | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out value) || value < 0)
         {
             error = $"'{s}' is not a valid non-negative integer.";
             return false;
@@ -85,7 +127,7 @@ public static class RangeParser
         error = null;
         if (end > MaxJsSafeInteger)
         {
-            error = $"Range end exceeds JavaScript safe integer limit ({MaxJsSafeInteger}).";
+            error = $"Range end exceeds JavaScript safe integer limit ({MaxJsSafeInteger:N0}).";
             return false;
         }
 
@@ -94,9 +136,9 @@ public static class RangeParser
         switch (jobType)
         {
             case "count_primes":
-                if (end > 50_000_000)
+                if (end > MaxPrimesEnd)
                 {
-                    error = "For prime counting, range end cannot exceed 50,000,000.";
+                    error = $"For prime counting, range end cannot exceed {MaxPrimesEnd:N0}.";
                     return false;
                 }
                 break;
@@ -107,17 +149,17 @@ public static class RangeParser
                     error = "For Collatz longest chain, range start must be at least 1.";
                     return false;
                 }
-                if (end > 10_000_000)
+                if (end > MaxCollatzEnd)
                 {
-                    error = "For Collatz longest chain, range end cannot exceed 10,000,000.";
+                    error = $"For Collatz longest chain, range end cannot exceed {MaxCollatzEnd:N0}.";
                     return false;
                 }
                 break;
 
             case "hash_search":
-                if (span > 100_000_000)
+                if (span > MaxHashSpan)
                 {
-                    error = "For SHA-256 prefix search, total nonces in range cannot exceed 100,000,000.";
+                    error = $"For SHA-256 prefix search, total nonces in range cannot exceed {MaxHashSpan:N0}.";
                     return false;
                 }
                 break;
