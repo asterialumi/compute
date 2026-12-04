@@ -118,6 +118,60 @@
     border-color: rgb(239 68 68 / 0.55);
     color: #fca5a5;
   }
+
+  .field {
+    height: 2.25rem;
+    border-radius: 0.375rem;
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-base);
+    color: var(--text-primary);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color-scheme: dark;
+    transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease;
+  }
+
+  .field::placeholder {
+    color: rgb(139 155 180 / 0.5);
+  }
+
+  .field:focus {
+    border-color: var(--firefly-amber);
+  }
+
+  input[type="search"].field::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  select.field {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-left: 0.625rem;
+    padding-right: 2rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow: hidden;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238b9bb4' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.625rem center;
+    background-size: 0.875rem 0.875rem;
+  }
+
+  select.field option {
+    background-color: var(--bg-panel);
+    color: var(--text-primary);
+  }
+
+  .field-active,
+  select.field.field-active {
+    border-color: var(--firefly-amber);
+    color: var(--firefly-amber);
+  }
+
+  select.field.field-active {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23e5b83a' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  }
 }
 
 @keyframes firefly-pulse {

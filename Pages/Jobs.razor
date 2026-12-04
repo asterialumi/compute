@@ -47,27 +47,10 @@
         </div>
     }
 
-    <!-- Active / Archived Tabs & Filters -->
-    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 border-b border-[#222d3b] pb-2 lg:pb-0">
-        <div class="flex items-center space-x-2" role="tablist" aria-label="Job views">
-            <button type="button"
-                    role="tab"
-                    aria-selected="@(!isArchivedView)"
-                    @onclick="() => SwitchTabAsync(false)"
-                    class="px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors @(!isArchivedView ? "border-[#e5b83a] text-[#e6edf3]" : "border-transparent text-[#8b9bb4] hover:text-[#e6edf3]")">
-                Active
-            </button>
-            <button type="button"
-                    role="tab"
-                    aria-selected="@isArchivedView"
-                    @onclick="() => SwitchTabAsync(true)"
-                    class="px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors @(isArchivedView ? "border-[#e5b83a] text-[#e6edf3]" : "border-transparent text-[#8b9bb4] hover:text-[#e6edf3]")">
-                Archived
-            </button>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-2 lg:pb-1.5">
-            <div class="relative w-full sm:w-48">
+    <!-- Filter Bar & View Tabs -->
+    <div class="space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-center gap-2">
+            <div class="relative w-full lg:flex-1 lg:min-w-[16rem]">
                 <label for="dashboard-search" class="sr-only">Search jobs by title</label>
                 <svg class="w-4 h-4 text-[#8b9bb4] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                      viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -79,12 +62,13 @@
                        value="@searchText"
                        @oninput="OnSearchInput"
                        placeholder="Search titles..."
-                       class="w-full h-9 rounded-md border border-[#222d3b] bg-[#0b0f14] pl-9 pr-8 text-sm text-[#e6edf3] placeholder-[#8b9bb4]/50 focus:border-[#e5b83a]" />
+                       class="field w-full pl-9 pr-8" />
                 @if (!string.IsNullOrEmpty(searchText))
                 {
                     <button type="button"
                             @onclick="ClearSearchAsync"
                             aria-label="Clear search"
+                            title="Clear search"
                             class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8b9bb4] hover:text-[#e6edf3] rounded">
                         <svg class="w-4 h-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
                             <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke-linecap="round" />
@@ -93,52 +77,96 @@
                 }
             </div>
 
-            <div>
-                <label for="filter-job-type" class="sr-only">Filter by job type</label>
-                <select id="filter-job-type"
-                        value="@selectedType"
-                        @onchange="OnTypeFilterChanged"
-                        class="h-9 rounded-md border border-[#222d3b] bg-[#0b0f14] px-2.5 text-sm text-[#e6edf3] focus:border-[#e5b83a]">
-                    <option value="">All types</option>
-                    <option value="count_primes">Count primes</option>
-                    <option value="collatz_longest">Collatz longest chain</option>
-                    <option value="hash_search">SHA-256 prefix search</option>
-                </select>
+            <div class="grid grid-cols-2 sm:flex sm:items-center gap-2 lg:shrink-0">
+                <div class="min-w-0">
+                    <label for="filter-job-type" class="sr-only">Filter by job type</label>
+                    <select id="filter-job-type"
+                            value="@selectedType"
+                            @onchange="OnTypeFilterChanged"
+                            class="field w-full sm:w-40 @(!string.IsNullOrEmpty(selectedType) ? "field-active" : "")">
+                        <option value="">All types</option>
+                        <option value="count_primes">Count primes</option>
+                        <option value="collatz_longest">Collatz longest</option>
+                        <option value="hash_search">SHA-256 search</option>
+                    </select>
+                </div>
+
+                <div class="min-w-0">
+                    <label for="filter-job-state" class="sr-only">Filter by job state</label>
+                    <select id="filter-job-state"
+                            value="@selectedState"
+                            @onchange="OnStateFilterChanged"
+                            class="field w-full sm:w-40 @(!string.IsNullOrEmpty(selectedState) ? "field-active" : "")">
+                        <option value="">All states</option>
+                        <option value="open">Open</option>
+                        <option value="in_progress">In progress</option>
+                        <option value="idle">Idle</option>
+                        <option value="completed">Completed</option>
+                    </select>
+                </div>
+
+                <div class="col-span-2 flex items-center justify-between sm:justify-start gap-2">
+                    <button type="button"
+                            aria-pressed="@onlyMine"
+                            @onclick="ToggleOnlyMineAsync"
+                            class="btn justify-start @(onlyMine ? "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a] hover:bg-[#e5b83a]/15" : "btn-secondary")">
+                        @if (onlyMine)
+                        {
+                            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                                <circle cx="8" cy="5.5" r="3" />
+                                <path d="M2.75 13.75c.75-2.5 2.75-3.75 5.25-3.75s4.5 1.25 5.25 3.75a.5.5 0 0 1-.5.65H3.25a.5.5 0 0 1-.5-.65Z" />
+                            </svg>
+                        }
+                        else
+                        {
+                            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                                <circle cx="8" cy="5.5" r="2.5" />
+                                <path d="M3.25 13.5c.75-2.25 2.5-3.5 4.75-3.5s4 1.25 4.75 3.5" stroke-linecap="round" />
+                            </svg>
+                        }
+                        <span>Only mine</span>
+                    </button>
+
+                    <button type="button"
+                            @onclick="ClearFiltersAsync"
+                            aria-disabled="@(!HasActiveFilters ? "true" : null)"
+                            aria-label="Clear filters"
+                            title="@(HasActiveFilters ? "Clear filters" : "No active filters")"
+                            class="btn btn-secondary w-9 p-0 shrink-0">
+                        <svg class="w-4 h-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                            <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke-linecap="round" />
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#222d3b]">
+            <div class="flex items-center space-x-2" role="tablist" aria-label="Job views">
+                <button type="button"
+                        role="tab"
+                        aria-selected="@(!isArchivedView)"
+                        @onclick="() => SwitchTabAsync(false)"
+                        class="px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors @(!isArchivedView ? "border-[#e5b83a] text-[#e6edf3]" : "border-transparent text-[#8b9bb4] hover:text-[#e6edf3]")">
+                    Active
+                </button>
+                <button type="button"
+                        role="tab"
+                        aria-selected="@isArchivedView"
+                        @onclick="() => SwitchTabAsync(true)"
+                        class="px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors @(isArchivedView ? "border-[#e5b83a] text-[#e6edf3]" : "border-transparent text-[#8b9bb4] hover:text-[#e6edf3]")">
+                    Archived
+                </button>
             </div>
 
-            <div>
-                <label for="filter-job-state" class="sr-only">Filter by job state</label>
-                <select id="filter-job-state"
-                        value="@selectedState"
-                        @onchange="OnStateFilterChanged"
-                        class="h-9 rounded-md border border-[#222d3b] bg-[#0b0f14] px-2.5 text-sm text-[#e6edf3] focus:border-[#e5b83a]">
-                    <option value="">All states</option>
-                    <option value="open">Open</option>
-                    <option value="in_progress">In progress</option>
-                    <option value="idle">Idle</option>
-                    <option value="completed">Completed</option>
-                </select>
-            </div>
-
-            <button type="button"
-                    role="switch"
-                    aria-checked="@onlyMine"
-                    @onclick="ToggleOnlyMineAsync"
-                    class="btn @(onlyMine ? "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a] hover:bg-[#e5b83a]/15" : "btn-secondary")">
-                <svg class="w-3.5 h-3.5 shrink-0 transition-opacity @(onlyMine ? "opacity-100" : "opacity-0")"
-                     viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
-                    <path d="M3.5 8.5l3 3 6-6.5" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-                <span>Only mine</span>
-            </button>
-
-            <button type="button"
-                    @onclick="ClearFiltersAsync"
-                    disabled="@(!HasActiveFilters)"
-                    title="@(HasActiveFilters ? "Reset all filters" : "No active filters")"
-                    class="btn btn-secondary">
-                Clear filters
-            </button>
+            @if (!isLoading && totalCount > 0)
+            {
+                var startItem = ((currentPage - 1) * PageSize) + 1;
+                var endItem = Math.Min(totalCount, startItem + jobs.Count - 1);
+                <span class="text-xs font-mono text-[#8b9bb4] tabular-nums pb-2 sm:pb-0">
+                    Showing @startItem to @endItem of @totalCount
+                </span>
+            }
         </div>
     </div>
 
@@ -372,27 +400,22 @@
 
         @if (totalCount > 0)
         {
-            var startItem = ((currentPage - 1) * PageSize) + 1;
-            var endItem = Math.Min(totalCount, startItem + jobs.Count - 1);
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-4 border-t border-[#222d3b] text-xs font-mono text-[#8b9bb4]">
-                <span>Showing @startItem to @endItem of @totalCount</span>
-                <div class="flex items-center gap-2">
-                    <button type="button"
-                            @onclick="() => GoToPageAsync(currentPage - 1)"
-                            disabled="@(isLoading || currentPage <= 1)"
-                            aria-label="Previous page"
-                            class="btn btn-secondary">
-                        Previous
-                    </button>
-                    <span class="px-2 tabular-nums">Page @currentPage of @TotalPages</span>
-                    <button type="button"
-                            @onclick="() => GoToPageAsync(currentPage + 1)"
-                            disabled="@(isLoading || currentPage >= TotalPages)"
-                            aria-label="Next page"
-                            class="btn btn-secondary">
-                        Next
-                    </button>
-                </div>
+            <div class="flex items-center justify-end gap-2 pt-4 border-t border-[#222d3b] text-xs font-mono text-[#8b9bb4]">
+                <button type="button"
+                        @onclick="() => GoToPageAsync(currentPage - 1)"
+                        disabled="@(isLoading || currentPage <= 1)"
+                        aria-label="Previous page"
+                        class="btn btn-secondary">
+                    Previous
+                </button>
+                <span class="px-2 tabular-nums">Page @currentPage of @TotalPages</span>
+                <button type="button"
+                        @onclick="() => GoToPageAsync(currentPage + 1)"
+                        disabled="@(isLoading || currentPage >= TotalPages)"
+                        aria-label="Next page"
+                        class="btn btn-secondary">
+                    Next
+                </button>
             </div>
         }
     }
@@ -651,6 +674,8 @@
 
     private async Task ClearFiltersAsync()
     {
+        if (!HasActiveFilters) return;
+
         searchDebounceCts?.Cancel();
         searchDebounceCts?.Dispose();
         searchDebounceCts = null;
