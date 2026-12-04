@@ -418,7 +418,7 @@
     @if (showCreateModal)
     {
         <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
-            <div class="w-full max-w-lg rounded-lg border border-[#222d3b] bg-[#11171e] p-6 shadow-2xl">
+            <div class="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-lg border border-[#222d3b] bg-[#11171e] p-4 sm:p-6 shadow-2xl">
                 <div class="flex items-center justify-between pb-4 border-b border-[#222d3b]">
                     <h2 class="text-lg font-semibold text-[#e6edf3]">Post Compute Job</h2>
                     <button @onclick="() => showCreateModal = false" class="text-[#8b9bb4] hover:text-[#e6edf3]">✕</button>
@@ -433,13 +433,54 @@
                     }
 
                     <div>
-                        <label for="post-job-type" class="block text-xs font-medium text-[#8b9bb4] mb-1">Job Type</label>
-                        <select id="post-job-type" value="@newJobType" @onchange="OnJobTypeChanged"
-                                class="field w-full font-mono">
-                            <option value="count_primes">count_primes — Count Primes (Segmented Sieve)</option>
-                            <option value="collatz_longest">collatz_longest — Collatz Longest Chain</option>
-                            <option value="hash_search">hash_search — SHA-256 Prefix Search</option>
-                        </select>
+                        <span id="post-job-type-label" class="block text-xs font-medium text-[#8b9bb4] mb-1.5">Job Type</span>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5" role="radiogroup" aria-labelledby="post-job-type-label">
+                            @foreach (var option in JobTypeOptions)
+                            {
+                                var isSelected = newJobType == option.Id;
+                                <button type="button"
+                                        role="radio"
+                                        aria-checked="@isSelected"
+                                        disabled="@isSaving"
+                                        @onclick="() => SelectJobType(option.Id)"
+                                        class="w-full text-left rounded-md border p-3 flex flex-col justify-between gap-2 transition-colors disabled:opacity-45 @(isSelected ? "border-[#e5b83a] bg-[#e5b83a]/10" : "border-[#222d3b] bg-[#0b0f14] hover:border-[#2d3b4e]")">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="inline-flex items-center gap-1.5 text-sm font-medium @(isSelected ? "text-[#e5b83a]" : "text-[#e6edf3]")">
+                                            @if (option.Id == "count_primes")
+                                            {
+                                                <svg class="w-4 h-4 shrink-0 text-[#e5b83a]" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                                                    <path d="M5.5 2.5v11M10.5 2.5v11M2.5 5.5h11M2.5 10.5h11" stroke-linecap="round" />
+                                                </svg>
+                                            }
+                                            else if (option.Id == "collatz_longest")
+                                            {
+                                                <svg class="w-4 h-4 shrink-0 text-[#e5b83a]" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                                                    <path d="M2.5 11.5L6 6.5l3.5 3 4-5.5" stroke-linecap="round" stroke-linejoin="round" />
+                                                    <path d="M11 4h2.5v2.5" stroke-linecap="round" stroke-linejoin="round" />
+                                                </svg>
+                                            }
+                                            else
+                                            {
+                                                <svg class="w-4 h-4 shrink-0 text-[#e5b83a]" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                                                    <circle cx="5.5" cy="8" r="2.75" />
+                                                    <path d="M8.25 8h5.25M11.5 8v2.25M13.5 8v1.5" stroke-linecap="round" />
+                                                </svg>
+                                            }
+                                            <span>@option.Name</span>
+                                        </span>
+                                        <span class="w-4 h-4 rounded-full shrink-0 inline-flex items-center justify-center border @(isSelected ? "border-[#e5b83a] bg-[#e5b83a] text-[#0b0f14]" : "border-[#2d3b4e] bg-transparent")" aria-hidden="true">
+                                            @if (isSelected)
+                                            {
+                                                <svg class="w-2.5 h-2.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.5">
+                                                    <path d="M3.5 8.5l3 3 6-6.5" stroke-linecap="round" stroke-linejoin="round" />
+                                                </svg>
+                                            }
+                                        </span>
+                                    </div>
+                                    <span class="text-xs text-[#8b9bb4] leading-snug">@option.Description</span>
+                                </button>
+                            }
+                        </div>
                     </div>
 
                     <div>
@@ -628,6 +669,13 @@
     private LifecycleAction pendingAction;
     private string? errorMessage;
     private string? statusMessage;
+
+    private static readonly (string Id, string Name, string Description)[] JobTypeOptions =
+    {
+        ("count_primes", "Count primes", "Segmented sieve over a range."),
+        ("collatz_longest", "Collatz longest", "Longest 3n + 1 sequence."),
+        ("hash_search", "SHA-256 search", "Lowest nonce matching hex prefix.")
+    };
 
     private static readonly (string Label, long Value)[] RangePresets =
     {
@@ -901,9 +949,10 @@
         return (res.Models, count);
     }
 
-    private void OnJobTypeChanged(ChangeEventArgs e)
+    private void SelectJobType(string jobType)
     {
-        newJobType = e.Value?.ToString() ?? "count_primes";
+        if (isSaving || newJobType == jobType) return;
+        newJobType = jobType;
         modalErrorMessage = null;
 
         newJobOutputFormat = newJobType == "count_primes" ? "plaintext" : "json";
