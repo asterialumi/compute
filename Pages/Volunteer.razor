@@ -288,6 +288,9 @@
                 return;
             }
 
+            var consecutiveEmptyClaimRetries = 0;
+            const int maxEmptyClaimRetries = 4;
+
             while (!stopRequested && !token.IsCancellationRequested)
             {
                 if (activeJob == null || activeJob.Status == "completed")
@@ -316,6 +319,7 @@
                 if (claimed != null)
                 {
                     currentChunk = claimed;
+                    consecutiveEmptyClaimRetries = 0;
                 }
 
                 if (stopRequested || token.IsCancellationRequested)
@@ -329,17 +333,45 @@
 
                 if (claimed == null)
                 {
-                    var refreshedJob = await ClaimService.GetTargetJobAsync(activeJob.Id);
+                    var (claimableJobs, lockedJob) = await FetchClaimableJobsAsync();
                     if (stopRequested || token.IsCancellationRequested)
                     {
                         break;
                     }
 
+                    var pendingRemaining = claimableJobs.Sum(j => j.PendingChunks);
+                    if (pendingRemaining > 0 && consecutiveEmptyClaimRetries < maxEmptyClaimRetries)
+                    {
+                        consecutiveEmptyClaimRetries++;
+
+                        if (!JobId.HasValue && claimableJobs.All(j => j.Id != activeJob.Id))
+                        {
+                            var switchedJob = await ClaimService.GetTargetJobAsync(claimableJobs[0].Id);
+                            if (stopRequested || token.IsCancellationRequested)
+                            {
+                                break;
+                            }
+
+                            if (switchedJob != null)
+                            {
+                                activeJob = switchedJob;
+                            }
+                        }
+
+                        var delayMs = Random.Shared.Next(500, 1501);
+                        await Task.Delay(delayMs, token);
+                        continue;
+                    }
+
                     if (JobId.HasValue)
                     {
-                        if (refreshedJob == null)
+                        if (lockedJob == null || lockedJob.DeletedAt != null || lockedJob.ArchivedAt != null)
                         {
                             Toasts.ShowError($"Job #{JobId.Value} was archived or deleted. Stopped claiming.");
+                        }
+                        else if (pendingRemaining > 0)
+                        {
+                            Toasts.ShowInfo($"Could not claim a chunk for Job #{JobId.Value} right now.");
                         }
                         else
                         {
@@ -348,24 +380,14 @@
                         break;
                     }
 
-                    // If the current job was archived, deleted, or finished, try moving to another active job.
-                    if (refreshedJob == null || refreshedJob.Status == "completed")
+                    if (pendingRemaining > 0)
                     {
-                        activeJob = await ClaimService.GetTargetJobAsync(null);
-                        if (stopRequested || token.IsCancellationRequested)
-                        {
-                            break;
-                        }
-
-                        if (activeJob != null)
-                        {
-                            continue;
-                        }
-                        Toasts.ShowInfo("No claimable chunks remain in any open job.");
-                        break;
+                        Toasts.ShowInfo("Could not claim a chunk right now; please try again.");
                     }
-
-                    Toasts.ShowInfo("No claimable chunks remain right now.");
+                    else
+                    {
+                        Toasts.ShowInfo("No claimable chunks remain in any open job.");
+                    }
                     break;
                 }
 
@@ -591,52 +613,60 @@
         catch { }
     }
 
+    private async Task<(List<JobOverview> ClaimableJobs, JobOverview? LockedJob)> FetchClaimableJobsAsync()
+    {
+        if (JobId.HasValue)
+        {
+            var res = await Db.From<JobOverview>()
+                .Select("id, job_type, status, display_status, pending_chunks, running_chunks, archived_at, deleted_at")
+                .Where(j => j.Id == JobId.Value)
+                .Range(0, 0)
+                .Get();
+
+            var lockedJob = res.Models.FirstOrDefault();
+            var jobs = lockedJob != null
+                && lockedJob.DeletedAt == null
+                && lockedJob.ArchivedAt == null
+                && lockedJob.PendingChunks > 0
+                && ChunkClaimService.SupportedJobTypes.Contains(lockedJob.JobType ?? "")
+                    ? new List<JobOverview> { lockedJob }
+                    : new List<JobOverview>();
+            return (jobs, lockedJob);
+        }
+
+        var openRes = await Db.From<JobOverview>()
+            .Select("id, job_type, status, display_status, pending_chunks, archived_at, deleted_at")
+            .Where(j => j.DeletedAt == null && j.ArchivedAt == null)
+            .Filter("status", Operator.In, new[] { "open", "in_progress" })
+            .Filter("job_type", Operator.In, SupportedTypesFilter)
+            .Order(j => j.Id, Ordering.Ascending)
+            .Range(0, 199)
+            .Get();
+
+        var claimableJobs = openRes.Models
+            .Where(j => j.DeletedAt == null
+                && j.ArchivedAt == null
+                && j.PendingChunks > 0
+                && ChunkClaimService.SupportedJobTypes.Contains(j.JobType ?? ""))
+            .OrderBy(j => j.Id)
+            .ToList();
+
+        return (claimableJobs, null);
+    }
+
     private async Task LoadAvailabilityAsync()
     {
         if (isDisposed) return;
 
         try
         {
-            List<JobOverview> claimableJobs;
-
+            var (claimableJobs, lockedJob) = await FetchClaimableJobsAsync();
             if (JobId.HasValue)
             {
-                var res = await Db.From<JobOverview>()
-                    .Select("id, job_type, status, display_status, pending_chunks, running_chunks, archived_at, deleted_at")
-                    .Where(j => j.Id == JobId.Value)
-                    .Range(0, 0)
-                    .Get();
-
-                var lockedJob = res.Models.FirstOrDefault();
                 UpdateLockedJobMessages(lockedJob);
-
-                claimableJobs = lockedJob != null
-                    && lockedJob.DeletedAt == null
-                    && lockedJob.ArchivedAt == null
-                    && lockedJob.PendingChunks > 0
-                    && ChunkClaimService.SupportedJobTypes.Contains(lockedJob.JobType ?? "")
-                        ? new List<JobOverview> { lockedJob }
-                        : new List<JobOverview>();
             }
             else
             {
-                var res = await Db.From<JobOverview>()
-                    .Select("id, job_type, status, display_status, pending_chunks, archived_at, deleted_at")
-                    .Where(j => j.DeletedAt == null && j.ArchivedAt == null)
-                    .Filter("status", Operator.In, new[] { "open", "in_progress" })
-                    .Filter("job_type", Operator.In, SupportedTypesFilter)
-                    .Order(j => j.Id, Ordering.Ascending)
-                    .Range(0, 199)
-                    .Get();
-
-                claimableJobs = res.Models
-                    .Where(j => j.DeletedAt == null
-                        && j.ArchivedAt == null
-                        && j.PendingChunks > 0
-                        && ChunkClaimService.SupportedJobTypes.Contains(j.JobType ?? ""))
-                    .OrderBy(j => j.Id)
-                    .ToList();
-
                 lockedJobStatusLabel = null;
             }
 
