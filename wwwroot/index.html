@@ -8,13 +8,64 @@
     <base href="/" />
     <link rel="stylesheet" href="css/app.css" />
     <link rel="icon" type="image/png" href="favicon.png" />
+    <!-- Loading-screen orbiting firefly; remove this <style> and .loading-orbit markup below to revert. -->
+    <style>
+        .loading-orbit {
+            position: relative;
+            display: inline-block;
+            width: 1.5rem;
+            height: 1.5rem;
+            flex-shrink: 0;
+            border-radius: 9999px;
+            border: 1px solid #222d3b;
+        }
+        .loading-orbit-core {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            width: 0.25rem;
+            height: 0.25rem;
+            margin: -0.125rem 0 0 -0.125rem;
+            border-radius: 9999px;
+            background-color: #5c4711;
+        }
+        .loading-orbit-track {
+            position: absolute;
+            inset: 0;
+            border-radius: 9999px;
+            animation: loading-firefly-orbit 2.4s linear infinite;
+        }
+        .loading-orbit-dot {
+            position: absolute;
+            left: 50%;
+            top: -0.15625rem;
+            width: 0.3125rem;
+            height: 0.3125rem;
+            margin-left: -0.15625rem;
+            border-radius: 9999px;
+            background-color: #e5b83a;
+            box-shadow: var(--firefly-halo, 0 0 6px rgb(229 184 58 / 0.45));
+        }
+        @keyframes loading-firefly-orbit {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .loading-orbit-track { animation: none; }
+        }
+    </style>
 </head>
 
 <body class="bg-[#0b0f14] text-[#e6edf3] antialiased selection:bg-[#e5b83a]/30 selection:text-[#e5b83a]">
     <div id="app">
         <div class="flex min-h-screen flex-col items-center justify-center space-y-4">
-            <div class="flex items-center space-x-2 font-mono text-sm tracking-wider text-[#8b9bb4]">
-                <span class="inline-block h-2 w-2 rounded-full bg-[#e5b83a] animate-ping"></span>
+            <div class="flex items-center space-x-3 font-mono text-sm tracking-wider text-[#8b9bb4]">
+                <span class="loading-orbit" aria-hidden="true">
+                    <span class="loading-orbit-core"></span>
+                    <span class="loading-orbit-track">
+                        <span class="loading-orbit-dot"></span>
+                    </span>
+                </span>
                 <span>INITIALIZING COMPUTE GRID</span>
             </div>
         </div>
