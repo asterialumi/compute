@@ -3,8 +3,9 @@ using Microsoft.JSInterop;
 namespace Compute.Services;
 
 /// <summary>
-/// Visibility-aware periodic poller: skips ticks while the tab is hidden,
-/// refreshes immediately when the tab becomes visible, and prevents overlapping runs.
+/// Visibility-aware periodic poller: skips ticks while the tab is hidden by default
+/// (or keeps ticking when <c>runWhileHidden</c> is enabled), refreshes immediately when
+/// the tab becomes visible, and prevents overlapping runs.
 /// </summary>
 public sealed class VisibilityPoller : IAsyncDisposable
 {
@@ -18,6 +19,7 @@ public sealed class VisibilityPoller : IAsyncDisposable
     private Task? _loopTask;
     private Func<Task>? _callback;
     private volatile bool _isVisible = true;
+    private bool _runWhileHidden;
     private bool _disposed;
 
     public VisibilityPoller(IJSRuntime js)
@@ -25,13 +27,14 @@ public sealed class VisibilityPoller : IAsyncDisposable
         _js = js;
     }
 
-    public async Task StartAsync(TimeSpan interval, Func<Task> onTick, bool runImmediately = false)
+    public async Task StartAsync(TimeSpan interval, Func<Task> onTick, bool runImmediately = false, bool runWhileHidden = false)
     {
         if (_disposed) return;
 
         await StopAsync();
 
         _callback = onTick;
+        _runWhileHidden = runWhileHidden;
         _cts = new CancellationTokenSource();
         _selfRef = DotNetObjectReference.Create(this);
 
@@ -45,7 +48,7 @@ public sealed class VisibilityPoller : IAsyncDisposable
             _isVisible = true;
         }
 
-        if (runImmediately && _isVisible)
+        if (runImmediately && (_isVisible || _runWhileHidden))
         {
             await RunSafelyAsync();
         }
@@ -61,7 +64,7 @@ public sealed class VisibilityPoller : IAsyncDisposable
         {
             while (await timer.WaitForNextTickAsync(token))
             {
-                if (_isVisible && !token.IsCancellationRequested)
+                if ((_isVisible || _runWhileHidden) && !token.IsCancellationRequested)
                 {
                     await RunSafelyAsync();
                 }
