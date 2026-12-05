@@ -16,6 +16,7 @@ var supabase = new Supabase.Client(url, key, new Supabase.SupabaseOptions
 });
 await supabase.InitializeAsync();
 builder.Services.AddSingleton(supabase);
+builder.Services.AddScoped(_ => new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
 builder.Services.AddScoped<ChunkClaimService>();
 builder.Services.AddScoped<VolunteerIdentityService>();
 builder.Services.AddScoped<JobLifecycleService>();

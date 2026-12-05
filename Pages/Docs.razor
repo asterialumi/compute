@@ -1,0 +1,62 @@
+@page "/docs"
+@using Markdig
+@inject HttpClient Http
+
+<div class="max-w-6xl mx-auto">
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="max-w-[70ch] mx-auto mb-6 p-4 rounded-md border border-red-500/30 bg-red-950/30 text-red-300 text-sm flex items-center justify-between gap-3" role="alert">
+            <span>@errorMessage</span>
+            <button type="button"
+                    @onclick="() => errorMessage = null"
+                    aria-label="Dismiss error"
+                    title="Dismiss error"
+                    class="shrink-0 w-7 h-7 rounded inline-flex items-center justify-center text-red-400 hover:text-red-200">
+                <svg class="w-4 h-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                    <path d="M4 4l8 8M12 4l-8 8" stroke-linecap="round" />
+                </svg>
+            </button>
+        </div>
+    }
+
+    @if (isLoading)
+    {
+        <div class="docs-prose mx-auto space-y-3 text-sm text-[#8b9bb4] font-mono">
+            Loading documentation...
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(renderedHtml))
+    {
+        <article class="docs-prose mx-auto">
+            @((MarkupString)renderedHtml)
+        </article>
+    }
+</div>
+
+@code {
+    private static readonly MarkdownPipeline DocsPipeline = new MarkdownPipelineBuilder()
+        .UseAdvancedExtensions()
+        .DisableHtml()
+        .Build();
+
+    private string? renderedHtml;
+    private string? errorMessage;
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var markdown = await Http.GetStringAsync("docs/docs.md");
+            renderedHtml = Markdown.ToHtml(markdown, DocsPipeline);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Failed to load documentation: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}
