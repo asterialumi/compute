@@ -60,6 +60,16 @@ Searches a nonce range for the first value where `SHA-256("{seed}:{nonce}")` sta
 * **Combine**: lowest winning nonce among all `found=true` chunk results
 * **Verification**: the Job Details page re-hashes the winning nonce on the main thread using `crypto.subtle` and displays a **VERIFIED** / **MISMATCH** badge
 
+### `n_queens`
+
+Counts all valid placements of `N` non-attacking queens on an `N x N` chessboard using bitmask backtracking over rows `2..N-1` after fixing rows `0` and `1`.
+
+* **`input_range`**: `0..(N*N - 1)` generated automatically from the board size, where index `i` places row `0` in column `floor(i / N)` and row `1` in column `i mod N` (attacking pairs count `0`)
+* **`job_params`**: `{"n": 12}` (board size `4` to `16`, default `12`)
+* **Per-chunk result**: plain integer string (number of solutions in that slice)
+* **Combine**: sum all chunk counts
+* **Inspect comparison**: displays the OEIS A000170 known count for the job's board size (`matches` / `differs` when `FINAL`)
+
 > **Output Format** chooses the default export format (`json`, `csv`, or `plaintext`, changeable when exporting). Built-in combiners store raw chunk outputs directly in `work_chunks.result_data`.
 
 ---
@@ -80,9 +90,9 @@ The Jobs dashboard (`/` and `/jobs`) queries `public.job_overview` so card count
 
 The **Post new job** dialog creates a job stamped with your browser's `owner_label` and splits its range into `work_chunks`:
 
-* **Job Type Picker**: Choose between **Count primes**, **Collatz longest**, and **SHA-256 search** cards. Switching job types sets the default range (`2..1,000,000`, `1..100,000`, or `0..1,048,575`) and preselects the output format (`plaintext` for primes; `json` for Collatz and SHA-256 search).
-* **From / To Range & Presets**: Separate **From** and **To** inputs accept decimal integers or `0x` hex literals, format valid bounds with thousands separators on blur, validate `From <= To` and per-type limits live (`50,000,000` max end for primes, `10,000,000` for Collatz, `100,000,000` max nonce span for SHA-256 search), and save normalized `start..end` decimal strings. Preset chips (`10K`, `100K`, `1M`, `10M`) set `From` to the type default and `To` to the preset value (clamped to per-type caps).
-* **Chunk Count Slider**: Synced slider and number input (`1`–`500`, default `15`, capped at the range length) with a live per-chunk size estimate and a soft hint above `200` chunks.
+* **Job Type Picker**: Choose between **Count primes**, **Collatz longest**, **SHA-256 search**, and **N-Queens** cards in a scroll-snap row. Switching job types sets the default range/board (`2..1,000,000`, `1..100,000`, `0..1,048,575`, or `N = 12` → `0..143`) and preselects the output format (`plaintext` for primes and N-Queens; `json` for Collatz and SHA-256 search).
+* **From / To Range & Presets**: For range-based types, separate **From** and **To** inputs accept decimal integers or `0x` hex literals, format valid bounds with thousands separators on blur, validate `From <= To` and per-type limits live (`50,000,000` max end for primes, `10,000,000` for Collatz, `100,000,000` max nonce span for SHA-256 search), and save normalized `start..end` decimal strings. Preset chips (`10K`, `100K`, `1M`, `10M`) set `From` to the type default and `To` to the preset value (clamped to per-type caps). For `n_queens`, a **Board Size** input (`4`–`16`, default `12`) replaces the From/To inputs with a read-only search space line (`0..(N*N-1)`) and an expected-solutions hint.
+* **Chunk Count Slider & Preview Field**: Synced slider and number input (`1`–`500`, default `15`, capped at the range/search-space length) paired with [Components/ChunkPreviewField.razor](Components/ChunkPreviewField.razor): a fixed-height preview box (on desktop) that lights the first `N` slots amber (`done` color) and the remaining tier slots dim (`pending` color) across four discrete square-size tiers (`60`, `120`, `225`, `500`, capped at the slider max), followed by a single caption line showing the per-chunk estimate, `10–50` recommendation (or `>200` round-trip hint), and `N of max`.
 * **Hash Prefix Difficulty Hint**: For `hash_search`, validates a non-empty seed and `1`–`12` hex characters (`0–9`, `a–f`), shows expected tries (`16^length`) and match probability over the range, and warns when the range is far smaller than expected tries.
 * **Output Format**: Choose `plaintext`, `json`, or `csv` at creation time (changeable when exporting).
 * **Accessible Dialogs & Toasts**: All dialogs use the shared `ModalDialog` shell (`role="dialog"`, `aria-modal`, focus trap, Esc to close, focus return to opener, backdrop close only when no form input would be lost), and lifecycle/post actions report through polite auto-dismissing toasts.
@@ -94,7 +104,7 @@ The **Post new job** dialog creates a job stamped with your browser's `owner_lab
 The Job Details (Inspect) page presents job progress results-first:
 
 * **Results-First Layout**: Title and actions, metadata strip, the **Result** panel (with a large monospace headline, type-specific supporting context, `PARTIAL` / `FINAL` badge, and compact volunteer/elapsed/chunk counters), **Chunk Field**, and **Work Units Telemetry**.
-* **Chunk Field Cells**: Up to 48 chunks render as larger cells displaying both the chunk index and per-chunk result (`count_primes` count, `collatz_longest` steps, `hash_search` `match` or `—`). Above 48 chunks, cells switch to compact index-only tiles with results in tooltips and the Chunk Inspector.
+* **Chunk Field Cells**: Up to 48 chunks render as larger cells displaying both the chunk index and per-chunk result (`count_primes` count, `n_queens` solution count, `collatz_longest` steps, `hash_search` `match` or `—`). Above 48 chunks, cells switch to compact index-only tiles with results in tooltips and the Chunk Inspector.
 * **Visibility-Aware Live Polling**: Polls every 5 seconds while the browser tab is visible, pauses when hidden, refreshes immediately on return, and highlights changed cells and totals (`Live · updated Ns ago`).
 * **Export**: Available for both partial (**Export partial**) and completed (**Export**) jobs in `json`, `csv`, or `plaintext` (`compute-job-{id}-{job_type}.{ext}`), defaulting to the job's saved output format (unsupported legacy values fall back to `json`).
   * `json`: `{ job, result: { status, ... }, stats, chunks: [...] }`
@@ -123,9 +133,11 @@ Every decorative element is isolated behind CSS variables, a single component, o
 
 * **UI & data font pairing (`--font-ui`, `--font-data`)**: UI copy uses self-hosted **Figtree** ([wwwroot/fonts/figtree-latin.woff2](wwwroot/fonts/figtree-latin.woff2)), licensed under the **SIL Open Font License 1.1** ([wwwroot/fonts/OFL.txt](wwwroot/fonts/OFL.txt)). Ranges, indices, IDs, counts, badges, timers, and code keep the monospace `--font-data` stack. Both variables and Tailwind's `@theme` font mappings live in [Styles/app.css](Styles/app.css).
   * *Revert:* replace `--font-ui` in `:root` in [Styles/app.css](Styles/app.css) with the commented system sans stack right above it, then rebuild CSS with Tailwind CLI.
-* **Ambient firefly layer**: [Components/AmbientFireflies.razor](Components/AmbientFireflies.razor), rendered once in [Layout/MainLayout.razor](Layout/MainLayout.razor), drifts 6 subtle amber dots on narrow screens (`< 640px`) and 10 on wider screens behind page content, pauses when the tab is hidden via `computeBridge`, and hides completely under `prefers-reduced-motion: reduce`. It is intentionally omitted on `/docs` and `/volunteer` so Docs readability and Donate pending-chunk lights stay clear.
+* **Ambient firefly layer**: [Components/AmbientFireflies.razor](Components/AmbientFireflies.razor), rendered once in [Layout/MainLayout.razor](Layout/MainLayout.razor), drifts 10 subtle amber dots on narrow screens (`< 640px`) and 18 on wider screens behind page content on **every page (including `/docs` and `/volunteer`)**, pauses when the tab is hidden via `computeBridge`, and hides completely under `prefers-reduced-motion: reduce`.
   * *Turn off everywhere:* set `Enabled` to `false` near the top of `@code` in [Components/AmbientFireflies.razor](Components/AmbientFireflies.razor) (or remove `<AmbientFireflies />` from [Layout/MainLayout.razor](Layout/MainLayout.razor)).
-  * *Show on Donate or Docs:* remove `"volunteer"` or `"docs"` from `HiddenOnPaths` in [Components/AmbientFireflies.razor](Components/AmbientFireflies.razor).
+  * *Hide on specific pages (e.g. Docs or Donate):* add routes such as `"docs"` or `"volunteer"` to `HiddenOnPaths` in [Components/AmbientFireflies.razor](Components/AmbientFireflies.razor) (currently `Array.Empty<string>()`).
+* **Chunk preview field**: [Components/ChunkPreviewField.razor](Components/ChunkPreviewField.razor) renders the decorative square preview under the chunk slider in the Post-Job modal using `.chunk-preview-*` rules in [Styles/app.css](Styles/app.css).
+  * *Remove:* delete the `<ChunkPreviewField ... />` call in [Pages/Jobs.razor](Pages/Jobs.razor), delete [Components/ChunkPreviewField.razor](Components/ChunkPreviewField.razor), and remove `.chunk-preview-*` from [Styles/app.css](Styles/app.css).
 * **Firefly halo (`--firefly-halo`)**: Controls the tiny soft glow on ambient fireflies, Donate live-field lights, and the loading-screen dot.
   * *Turn off:* set `--firefly-halo: none;` in `:root` in [Styles/app.css](Styles/app.css) and rebuild CSS.
 * **Loading-screen orbiting firefly**: Plain CSS inside `#app` in [wwwroot/index.html](wwwroot/index.html); disappears when Blazor mounts and stays static under `prefers-reduced-motion: reduce`.
@@ -139,7 +151,7 @@ Every decorative element is isolated behind CSS variables, a single component, o
 ## Behaviors
 
 * **Volunteer presence (`004`)**: Every open tab upserts its `localStorage` volunteer ID (`volunteer_label`) into `public.volunteer_presence` every 30 seconds, **including while the tab is hidden**, so a volunteer donating in a background tab stays online (browsers may throttle hidden-tab timers to about once a minute, which is still inside the 2-minute window). A database trigger stamps `last_seen` server-side so browser clocks never matter; unseen rows are cleaned up after 7 days by `pg_cron`. The header shows **N online** in a bordered pill, read from `public.online_volunteers` (`online_count` for IDs seen within the last 2 minutes) every 10 seconds through `VisibilityPoller`; this read pauses when the tab is hidden and refreshes on return. Because presence uses `localStorage`, multiple tabs in one browser profile count as 1 volunteer, while separate profiles or incognito windows count separately.
-* **Donate a Tab live field**: The Donate page (`/volunteer`) polls `public.job_overview` every 5 seconds via `VisibilityPoller` while idle, claiming or computing (it pauses only while the tab is hidden). A caption under the field shows `"N chunks waiting across M jobs"`, and up to 30 seeded amber lights (one per pending chunk, kept apart, excluding archived, deleted, and unsupported jobs) fill a dot-grid field. A 72 px status circle shows what this tab is doing: a static gray dot when idle, an amber dot with a repeating radar pulse while claiming, and an amber dot with a firefly orbiting the ring while a chunk computes (pulse and orbit are off under `prefers-reduced-motion`). Status updates and errors appear via `ToastService`.
+* **Donate a Tab live field**: The Donate page (`/volunteer`) polls `public.job_overview` every 5 seconds via `VisibilityPoller` while idle, claiming or computing (it pauses only while the tab is hidden). A caption under the field shows `"N chunks waiting across M jobs"`, and up to 30 seeded amber lights (one per pending chunk, kept apart, excluding archived, deleted, and unsupported jobs) fill a dot-grid field. A 72 px status circle shows what this tab is doing: a static gray dot when idle, an amber dot with a repeating radar pulse while claiming, and an amber dot with a firefly orbiting inside the ring (with clear space to both the ring and center dot) while a chunk computes (pulse is off and the inner-orbit firefly sits static at the top under `prefers-reduced-motion`). Status updates and errors appear via `ToastService`.
 * **Docs tab (`/docs`)**: Listed as **Docs** in the header navigation. Fetches [wwwroot/docs/docs.md](wwwroot/docs/docs.md) and renders it with **Markdig** (`UseAdvancedExtensions().DisableHtml()`) in a reading-first ~70ch layout with raw HTML disabled and no animations.
 * **Idle status (`display_status = 'idle'`)**: Stored statuses in `jobs` remain `open`, `in_progress`, and `completed`. The `public.job_overview` view derives `idle` when an `in_progress` job has had no chunk claim or completion activity for 300 seconds (5 minutes). Idle jobs stay claimable by volunteers and display a dim badge plus an inactivity note on Inspect.
 * **Archive & Delete lifecycle**: Archiving (`archived_at`) moves a job from **Active** to the **Archived** tab and stops volunteers from claiming new chunks, while keeping results readable and exportable for everyone. Owners can archive `open`, `idle`, or `completed` jobs, but active `in_progress` jobs are blocked (re-checked against a fresh `job_overview` row right before updating). From **Archived**, owners can **Restore** (clearing `archived_at`, stamping `restored_at`, keeping the stored status, and resetting retention clocks) or **Delete** (soft delete via `deleted_at`, hiding the job in the app while keeping rows in PostgreSQL).
@@ -229,15 +241,26 @@ Verified with Node.js:
 
 Post a job with seed `compute`, prefix `0000`, and a nonce range containing the target. The Job Details page re-hashes the winning nonce on the main thread and shows a **VERIFIED** badge (green) or **MISMATCH** (red) next to the SHA-256 hex string. No separate tool is needed.
 
+### `n_queens` — Known-Answer Verification
+
+Verified with Node.js against `countNQueensSlice` in `wwwroot/js/compute-worker.js` (OEIS A000170):
+
+| Board Size (`N`) | Solutions |
+|---|---|
+| `8` (`8 x 8`) | **92** |
+| `10` (`10 x 10`) | **724** |
+| `12` (`12 x 12`) | **14,200** |
+| `13` (`13 x 13`) | **73,712** |
+
 ---
 
 ## Known Limitations
 
 * **Anonymous access and open RLS**: Row Level Security policies are set to open (allow all) for class testing. A production deployment would restrict reads/writes to authenticated users.
 * **Cosmetic ownership only (not security)**: Job ownership (`owner_label`) uses the browser's `localStorage` volunteer ID (`vol-xxxx`). Because the publishable anon key and open RLS allow anyone to call the Supabase API directly, and clearing browser storage or switching browsers changes the ID, ownership is strictly a UI convenience rather than access control.
-* **No result verification except hash re-hash**: For `count_primes` and `collatz_longest`, chunk results are accepted as submitted — there is no cross-volunteer redundancy or cryptographic proof. Only `hash_search` performs a main-thread re-verification step.
-* **Time-based stale chunk release**: Stale chunks are reclaimed after a fixed 2-minute timeout. If a volunteer tab is merely slow (not closed), it may lose its claim and have its result rejected on submit (the conditional `WHERE volunteer_label = mine` guard prevents duplicate writes).
-* **Fixed built-in job types only**: Only `count_primes`, `collatz_longest`, and `hash_search` are supported. Arbitrary user-uploaded programs are out of scope (security risk).
+* **No result verification except hash re-hash**: For `count_primes`, `collatz_longest`, and `n_queens`, chunk results are accepted as submitted — there is no cross-volunteer redundancy or cryptographic proof (Inspect shows the OEIS A000170 known count next to `n_queens` totals for comparison). Only `hash_search` performs a main-thread re-verification step.
+* **Time-based stale chunk release**: Stale chunks are reclaimed after a fixed 2-minute timeout. If a volunteer tab is merely slow (not closed), it may lose its claim and have its result rejected on submit (the conditional `WHERE volunteer_label = mine` guard prevents duplicate writes). Note that `n_queens` chunks cost unevenly because different first-two-row placements have different search tree sizes (edge columns take longer).
+* **Fixed built-in job types only**: Only `count_primes`, `collatz_longest`, `hash_search`, and `n_queens` are supported. Arbitrary user-uploaded programs are out of scope (security risk).
 * **Scale limits of plain Supabase and polling**: The dashboard, job detail, and Donate pages poll every 5 seconds, and header presence polls every 10 seconds with a 30-second heartbeat; this does not scale to hundreds of simultaneous volunteers or millions of chunks. A real system would use websocket subscriptions or a job queue.
 
 ---

@@ -28,6 +28,7 @@ I skipped logins on purpose. Every browser profile generates an anonymous ID lik
 | `count_primes` | Counts prime numbers in `[start, end]` with a segmented sieve | `start..end` (e.g. `2..1000000`) |
 | `collatz_longest` | Finds the integer with the longest `3n + 1` chain | `start..end` (e.g. `1..1000000`) |
 | `hash_search` | Finds the lowest nonce where `SHA-256("{seed}:{nonce}")` matches a hex prefix | `start..end` plus `seed` and `prefix` |
+| `n_queens` | Counts valid N-Queens placements on an `N x N` board | Board size `N` (`4..16`, default `12`) |
 
 Ranges accept decimal integers or `0x` hex literals and are normalized before splitting:
 
@@ -38,7 +39,7 @@ Ranges accept decimal integers or `0x` hex literals and are normalized before sp
 
 ## Honest limits
 
-- **Fixed algorithms only.** Tabs never run arbitrary user-uploaded code—only the three built-in worker tasks are allowed.
+- **Fixed algorithms only.** Tabs never run arbitrary user-uploaded code—only the four built-in worker tasks are allowed.
 - **Browser speed and secure contexts.** JavaScript + Web Crypto is slower than native C/Rust, and `hash_search` needs `crypto.subtle`, which only exists on `localhost` or `https://`.
 - **Two-minute stale recovery.** Pressing **Stop** or leaving the Donate page releases your running chunk right away; if you close a tab mid-chunk, another volunteer can reclaim it after 2 minutes.
-- **Trusted prime/Collatz totals.** `hash_search` winners are re-hashed on the main thread for verification, while prime and Collatz chunk results are trusted as submitted.
+- **Trusted totals except hash re-hash.** `hash_search` winners are re-hashed on the main thread for verification, while `count_primes`, `collatz_longest`, and `n_queens` chunk results are trusted as submitted.
