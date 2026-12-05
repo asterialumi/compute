@@ -6,6 +6,7 @@
 @inject Supabase.Client Db
 @inject ChunkClaimService ClaimService
 @inject VolunteerIdentityService IdentityService
+@inject VisibilityPoller Poller
 @inject ToastService Toasts
 @inject IJSRuntime JS
 @implements IAsyncDisposable
@@ -27,7 +28,13 @@
     @if (JobId.HasValue)
     {
         <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-md border border-[#222d3b] bg-[#11171e] text-xs font-mono">
-            <span class="text-[#8b9bb4]">LOCKED TO JOB: <span class="text-[#e6edf3]">#@JobId.Value</span></span>
+            <span class="text-[#8b9bb4]">
+                LOCKED TO JOB: <span class="text-[#e6edf3]">#@JobId.Value</span>
+                @if (!string.IsNullOrEmpty(lockedJobStatusLabel))
+                {
+                    <span class="text-[#8b9bb4]"> · @lockedJobStatusLabel</span>
+                }
+            </span>
             <a href="volunteer" class="text-[#e5b83a] hover:underline whitespace-nowrap">Clear filter (work any open job)</a>
         </div>
     }
@@ -57,7 +64,10 @@
             }
             else
             {
-                <span>@($"{totalPendingChunks} {(totalPendingChunks == 1 ? "chunk" : "chunks")} waiting across {waitingJobCount} {(waitingJobCount == 1 ? "job" : "jobs")}")</span>
+                <span @key="availabilityChangeSequence"
+                      class="@(availabilityChangeSequence > 0 ? "inline-block result-crossfade" : "")">
+                    @($"{totalPendingChunks} {(totalPendingChunks == 1 ? "chunk" : "chunks")} waiting across {waitingJobCount} {(waitingJobCount == 1 ? "job" : "jobs")}")
+                </span>
             }
         </div>
 
@@ -67,10 +77,19 @@
                 <div class="space-y-4 py-2">
                     <div class="space-y-1">
                         <h2 class="text-lg font-medium text-[#e6edf3]">Tab Idle</h2>
-                        <p class="text-xs font-mono text-[#8b9bb4]">
-                            @(justCompletedChunk != null
-                                ? $"Last completed: Job #{justCompletedChunk.JobId} · Chunk #{justCompletedChunk.ChunkIndex}"
-                                : "Ready to claim chunks one at a time.")
+                        <p class="min-h-[1rem] text-xs font-mono text-[#8b9bb4]">
+                            @if (!string.IsNullOrEmpty(idleAvailabilityNote))
+                            {
+                                @idleAvailabilityNote
+                            }
+                            else if (justCompletedChunk != null)
+                            {
+                                @($"Last completed: Job #{justCompletedChunk.JobId} · Chunk #{justCompletedChunk.ChunkIndex}")
+                            }
+                            else
+                            {
+                                @("Ready to claim chunks one at a time.")
+                            }
                         </p>
                     </div>
 
@@ -182,9 +201,14 @@
     private int sessionCompletedCount = 0;
     private int elapsedSeconds = 0;
 
+    private static readonly TimeSpan AvailabilityPollInterval = TimeSpan.FromSeconds(5);
+
     private bool hasLoadedAvailability = false;
     private int totalPendingChunks = 0;
     private int waitingJobCount = 0;
+    private int availabilityChangeSequence = 0;
+    private string? lockedJobStatusLabel;
+    private string? idleAvailabilityNote;
     private long? lastAvailabilityJobId;
     private readonly List<FieldLight> renderedLights = new();
     private CancellationTokenSource? lightCleanupCts;
@@ -198,7 +222,14 @@
     {
         volunteerLabel = await IdentityService.GetVolunteerLabelAsync();
         lastAvailabilityJobId = JobId;
+        await Poller.StartAsync(AvailabilityPollInterval, PollAvailabilityTickAsync, runImmediately: true);
+    }
+
+    private async Task PollAvailabilityTickAsync()
+    {
+        if (isDisposed || isLoopRunning) return;
         await LoadAvailabilityAsync();
+        SafeStateHasChanged();
     }
 
     protected override async Task OnParametersSetAsync()
@@ -560,34 +591,66 @@
 
         try
         {
-            var query = Db.From<JobOverview>()
-                .Select("id, job_type, status, display_status, pending_chunks, archived_at, deleted_at")
-                .Where(j => j.DeletedAt == null && j.ArchivedAt == null);
+            List<JobOverview> claimableJobs;
 
             if (JobId.HasValue)
             {
-                query = query.Where(j => j.Id == JobId.Value);
+                var res = await Db.From<JobOverview>()
+                    .Select("id, job_type, status, display_status, pending_chunks, running_chunks, archived_at, deleted_at")
+                    .Where(j => j.Id == JobId.Value)
+                    .Range(0, 0)
+                    .Get();
+
+                var lockedJob = res.Models.FirstOrDefault();
+                UpdateLockedJobMessages(lockedJob);
+
+                claimableJobs = lockedJob != null
+                    && lockedJob.DeletedAt == null
+                    && lockedJob.ArchivedAt == null
+                    && lockedJob.PendingChunks > 0
+                    && ChunkClaimService.SupportedJobTypes.Contains(lockedJob.JobType ?? "")
+                        ? new List<JobOverview> { lockedJob }
+                        : new List<JobOverview>();
             }
             else
             {
-                query = query
+                var res = await Db.From<JobOverview>()
+                    .Select("id, job_type, status, display_status, pending_chunks, archived_at, deleted_at")
+                    .Where(j => j.DeletedAt == null && j.ArchivedAt == null)
                     .Filter("status", Operator.In, new[] { "open", "in_progress" })
                     .Filter("job_type", Operator.In, SupportedTypesFilter)
                     .Order(j => j.Id, Ordering.Ascending)
-                    .Range(0, 199);
+                    .Range(0, 199)
+                    .Get();
+
+                claimableJobs = res.Models
+                    .Where(j => j.DeletedAt == null
+                        && j.ArchivedAt == null
+                        && j.PendingChunks > 0
+                        && ChunkClaimService.SupportedJobTypes.Contains(j.JobType ?? ""))
+                    .OrderBy(j => j.Id)
+                    .ToList();
+
+                lockedJobStatusLabel = null;
             }
 
-            var res = await query.Get();
-            var claimableJobs = res.Models
-                .Where(j => j.DeletedAt == null
-                    && j.ArchivedAt == null
-                    && j.PendingChunks > 0
-                    && ChunkClaimService.SupportedJobTypes.Contains(j.JobType ?? ""))
-                .OrderBy(j => j.Id)
-                .ToList();
+            var nextPending = claimableJobs.Sum(j => j.PendingChunks);
+            var nextJobs = claimableJobs.Count;
 
-            totalPendingChunks = claimableJobs.Sum(j => j.PendingChunks);
-            waitingJobCount = claimableJobs.Count;
+            if (!JobId.HasValue)
+            {
+                idleAvailabilityNote = nextPending == 0
+                    ? "No claimable chunks remain in any open job."
+                    : null;
+            }
+
+            if (hasLoadedAvailability && (totalPendingChunks != nextPending || waitingJobCount != nextJobs))
+            {
+                availabilityChangeSequence++;
+            }
+
+            totalPendingChunks = nextPending;
+            waitingJobCount = nextJobs;
             hasLoadedAvailability = true;
 
             UpdateFieldLights(claimableJobs);
@@ -595,6 +658,52 @@
         catch (Exception ex)
         {
             Console.Error.WriteLine($"Availability load error: {ex}");
+        }
+    }
+
+    private void UpdateLockedJobMessages(JobOverview? lockedJob)
+    {
+        if (!JobId.HasValue)
+        {
+            lockedJobStatusLabel = null;
+            return;
+        }
+
+        var jobId = JobId.Value;
+        if (lockedJob == null || lockedJob.DeletedAt != null)
+        {
+            lockedJobStatusLabel = "not found or deleted";
+            idleAvailabilityNote = $"Job #{jobId} was not found or has been deleted.";
+        }
+        else if (lockedJob.ArchivedAt != null)
+        {
+            lockedJobStatusLabel = "archived";
+            idleAvailabilityNote = $"Job #{jobId} is archived.";
+        }
+        else if (!ChunkClaimService.SupportedJobTypes.Contains(lockedJob.JobType ?? ""))
+        {
+            lockedJobStatusLabel = "unsupported type";
+            idleAvailabilityNote = $"Job #{jobId} uses an unsupported job type.";
+        }
+        else if (lockedJob.Status == "completed")
+        {
+            lockedJobStatusLabel = "completed";
+            idleAvailabilityNote = $"Job #{jobId} is completed — no chunks remain.";
+        }
+        else if (lockedJob.PendingChunks == 0 && lockedJob.RunningChunks > 0)
+        {
+            lockedJobStatusLabel = "all chunks running";
+            idleAvailabilityNote = $"No pending chunks remain for Job #{jobId} right now.";
+        }
+        else if (lockedJob.PendingChunks == 0)
+        {
+            lockedJobStatusLabel = "no chunks remain";
+            idleAvailabilityNote = $"No claimable chunks remain for Job #{jobId}.";
+        }
+        else
+        {
+            lockedJobStatusLabel = null;
+            idleAvailabilityNote = null;
         }
     }
 
@@ -765,6 +874,7 @@
     {
         isDisposed = true;
         stopRequested = true;
+        await Poller.DisposeAsync();
         lightCleanupCts?.Cancel();
         lightCleanupCts?.Dispose();
         lightCleanupCts = null;
