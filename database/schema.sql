@@ -28,6 +28,11 @@ create table public.work_chunks (
   created_at timestamptz not null default now()
 );
 
+create table public.volunteer_presence (
+  volunteer_label text primary key,
+  last_seen timestamptz not null default now()
+);
+
 -- Habit 1: indexes on columns used for filtering/lookups
 create index idx_jobs_status on public.jobs (status);
 create index idx_jobs_deleted_at on public.jobs (deleted_at);
@@ -36,6 +41,22 @@ create index idx_jobs_owner_label on public.jobs (owner_label);
 create index idx_jobs_created_at on public.jobs (created_at desc);
 create index idx_work_chunks_job_id on public.work_chunks (job_id);
 create index idx_work_chunks_job_status on public.work_chunks (job_id, status);
+create index idx_volunteer_presence_last_seen on public.volunteer_presence (last_seen);
+
+-- Database stamps last_seen on every insert and update so browser clocks do not matter.
+create or replace function public.touch_volunteer_presence()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.last_seen := now();
+  return new;
+end;
+$$;
+
+create trigger trg_touch_volunteer_presence
+before insert or update on public.volunteer_presence
+for each row execute function public.touch_volunteer_presence();
 
 -- Derived activity & status view (idle = in_progress with no chunk activity for 300s)
 create view public.job_overview
@@ -69,14 +90,26 @@ left join lateral (
 
 grant select on public.job_overview to anon, authenticated;
 
+-- One-row view with the current online volunteer count (seen within 2 minutes)
+create view public.online_volunteers
+with (security_invoker = true)
+as
+select count(*)::int as online_count
+from public.volunteer_presence
+where last_seen > now() - interval '2 minutes';
+
+grant select on public.online_volunteers to anon, authenticated;
+
 -- Lock 1: table grants for browser anon role (class setup)
 grant select, insert, update, delete on public.jobs to anon;
 grant select, insert, update, delete on public.work_chunks to anon;
+grant select, insert, update on public.volunteer_presence to anon, authenticated;
 grant usage, select on all sequences in schema public to anon;
 
 -- Lock 2: Row Level Security (open policies for class milestone)
 alter table public.jobs enable row level security;
 alter table public.work_chunks enable row level security;
+alter table public.volunteer_presence enable row level security;
 
 create policy "jobs_select_all" on public.jobs for select to anon using (true);
 create policy "jobs_insert_all" on public.jobs for insert to anon with check (true);
@@ -87,3 +120,10 @@ create policy "chunks_select_all" on public.work_chunks for select to anon using
 create policy "chunks_insert_all" on public.work_chunks for insert to anon with check (true);
 create policy "chunks_update_all" on public.work_chunks for update to anon using (true) with check (true);
 create policy "chunks_delete_all" on public.work_chunks for delete to anon using (true);
+
+create policy "anon full access presence"
+  on public.volunteer_presence
+  for all
+  to anon, authenticated
+  using (true)
+  with check (true);
