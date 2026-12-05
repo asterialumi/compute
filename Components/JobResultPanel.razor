@@ -164,6 +164,50 @@
             break;
         }
 
+        case "n_queens":
+        {
+            var boardSize = JobDisplayHelper.TryGetNQueensBoardSize(Job.JobParams, Job.InputRange);
+            long solutionCount = 0;
+            var hasCount = Combined.HasResult && long.TryParse(Combined.RawValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out solutionCount);
+            var knownCount = boardSize.HasValue ? JobDisplayHelper.GetKnownNQueensCount(boardSize.Value) : null;
+            <div class="space-y-2 py-1">
+                <div class="text-[11px] font-mono uppercase tracking-widest text-[#8b9bb4]">
+                    N-Queens Solutions
+                </div>
+                @if (hasCount)
+                {
+                    <div class="flex flex-wrap items-baseline gap-3">
+                        <span @ref="primeHeadlineRef"
+                              class="font-mono text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight tabular-nums @headlineColor">
+                            @solutionCount.ToString("N0", CultureInfo.InvariantCulture)
+                        </span>
+                        <span class="font-mono text-base sm:text-lg text-[#8b9bb4]">
+                            @(solutionCount == 1 ? "solution" : "solutions")
+                        </span>
+                    </div>
+                }
+                else
+                {
+                    <div @key="@Combined.SummaryText"
+                         class="font-mono text-2xl sm:text-3xl font-semibold text-[#8b9bb4] @(hasRenderedOnce ? "result-crossfade" : "")">
+                        @Combined.SummaryText
+                    </div>
+                }
+                <p class="text-sm text-[#8b9bb4] font-mono">
+                    @(boardSize.HasValue
+                        ? $"N-Queens on a {boardSize.Value} x {boardSize.Value} board"
+                        : "N-Queens")
+                </p>
+                @if (knownCount.HasValue && boardSize.HasValue)
+                {
+                    <p class="text-xs text-[#8b9bb4] font-mono">
+                        Known count for @boardSize.Value x @boardSize.Value: @knownCount.Value.ToString("N0", CultureInfo.InvariantCulture)@if (!Combined.IsPartial && hasCount){<text> (@(solutionCount == knownCount.Value ? "matches" : "differs"))</text>}
+                    </p>
+                }
+            </div>
+            break;
+        }
+
         default:
             <div class="space-y-2 py-1">
                 <div class="text-[11px] font-mono uppercase tracking-widest text-[#8b9bb4]">
@@ -239,7 +283,7 @@
     {
         hasRenderedOnce = true;
 
-        if (Job.JobType == "count_primes" &&
+        if ((Job.JobType == "count_primes" || Job.JobType == "n_queens") &&
             Combined.HasResult &&
             long.TryParse(Combined.RawValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var primeCount) &&
             lastAnimatedPrimeCount != primeCount)

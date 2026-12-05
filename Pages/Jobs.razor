@@ -271,27 +271,8 @@
                                 <span class="font-mono text-[#8b9bb4]">#@job.Id</span>
                                 <span class="text-[#2d3b4e]" aria-hidden="true">·</span>
                                 <span class="inline-flex items-center gap-1 text-[#e6edf3]/90">
-                                    @if (job.JobType == "count_primes")
-                                    {
-                                        <svg class="w-3.5 h-3.5 shrink-0 text-[#e5b83a]" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                                            <path d="M5.5 2.5v11M10.5 2.5v11M2.5 5.5h11M2.5 10.5h11" stroke-linecap="round" />
-                                        </svg>
-                                    }
-                                    else if (job.JobType == "collatz_longest")
-                                    {
-                                        <svg class="w-3.5 h-3.5 shrink-0 text-[#e5b83a]" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                                            <path d="M2.5 11.5L6 6.5l3.5 3 4-5.5" stroke-linecap="round" stroke-linejoin="round" />
-                                            <path d="M11 4h2.5v2.5" stroke-linecap="round" stroke-linejoin="round" />
-                                        </svg>
-                                    }
-                                    else
-                                    {
-                                        <svg class="w-3.5 h-3.5 shrink-0 text-[#e5b83a]" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                                            <circle cx="5.5" cy="8" r="2.75" />
-                                            <path d="M8.25 8h5.25M11.5 8v2.25M13.5 8v1.5" stroke-linecap="round" />
-                                        </svg>
-                                    }
-                                    <span>@GetJobTypeShortName(job.JobType)</span>
+                                    <JobTypeIcon JobType="@job.JobType" CssClass="w-3.5 h-3.5 shrink-0 text-[#e5b83a]" />
+                                    <span>@JobDisplayHelper.GetShortLabel(job.JobType)</span>
                                 </span>
                                 @if (IsOwner(job))
                                 {
@@ -342,8 +323,11 @@
                         </div>
 
                         <!-- Range in monospace & relative creation time -->
+                        @{
+                            var rangeDisplay = JobDisplayHelper.FormatRangeOrBoard(job.JobType, job.InputRange, job.JobParams);
+                        }
                         <div class="flex items-center justify-between gap-3 text-xs font-mono text-[#8b9bb4]">
-                            <span class="truncate text-[#e6edf3]/85" title="@job.InputRange">@job.InputRange</span>
+                            <span class="truncate text-[#e6edf3]/85" title="@rangeDisplay">@rangeDisplay</span>
                             <span class="shrink-0" title="@FormatLocalDateTime(job.CreatedAt)">@FormatRelativeTime(job.CreatedAt)</span>
                         </div>
                     </div>
@@ -1600,13 +1584,8 @@
         Nav.NavigateTo($"volunteer?jobId={jobId}");
     }
 
-    private static string GetJobTypeShortName(string jobType) => jobType switch
-    {
-        "count_primes" => "Count primes",
-        "collatz_longest" => "Collatz longest",
-        "hash_search" => "SHA-256 search",
-        _ => jobType
-    };
+    private static string GetJobTypeShortName(string jobType) =>
+        JobDisplayHelper.GetShortLabel(jobType);
 
     private static DateTime ToUtcDateTime(DateTime value) => value.Kind switch
     {

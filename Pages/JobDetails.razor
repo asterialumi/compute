@@ -160,11 +160,11 @@
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 px-4 py-3 rounded-lg border border-[#222d3b] bg-[#11171e] text-xs font-mono">
             <div>
                 <span class="text-[#8b9bb4] block mb-0.5 text-[10px]">JOB TYPE</span>
-                <span class="text-[#e5b83a]">@job.JobType</span>
+                <span class="text-[#e5b83a]">@JobDisplayHelper.GetFriendlyName(job.JobType)</span>
             </div>
             <div>
-                <span class="text-[#8b9bb4] block mb-0.5 text-[10px]">INPUT RANGE</span>
-                <span class="text-[#e6edf3]">@job.InputRange</span>
+                <span class="text-[#8b9bb4] block mb-0.5 text-[10px]">@(job.JobType == "n_queens" ? "BOARD" : "INPUT RANGE")</span>
+                <span class="text-[#e6edf3]">@JobDisplayHelper.FormatRangeOrBoard(job.JobType, job.InputRange, job.JobParams)</span>
             </div>
             <div>
                 <span class="text-[#8b9bb4] block mb-0.5 text-[10px]">OUTPUT FORMAT</span>
@@ -697,6 +697,7 @@
         switch (jobType)
         {
             case "count_primes":
+            case "n_queens":
                 if (long.TryParse(chunk.ResultData.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var count))
                 {
                     return count.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);

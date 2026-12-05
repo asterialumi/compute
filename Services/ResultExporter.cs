@@ -87,6 +87,7 @@ public static class ResultExporter
                 summary = combined.SummaryText,
                 has_result = combined.HasResult,
                 value = parsedValue,
+                n = job.JobType == "n_queens" ? JobDisplayHelper.TryGetNQueensBoardSize(job.JobParams, job.InputRange) : null,
                 verification = verification == null ? null : new
                 {
                     hex = verification.Hex,
@@ -136,9 +137,10 @@ public static class ResultExporter
         var totalStatus = combined.IsPartial ? "partial" : "final";
         var totalVolunteers = $"{combined.DistinctVolunteers} volunteers";
         var totalResult = combined.SummaryText;
+        var rangeOrBoard = JobDisplayHelper.FormatRangeOrBoard(job.JobType, job.InputRange, job.JobParams);
 
         sb.Append("TOTAL").Append(',')
-          .Append(CsvEscape(job.InputRange)).Append(',')
+          .Append(CsvEscape(rangeOrBoard)).Append(',')
           .Append(CsvEscape(totalStatus)).Append(',')
           .Append(CsvEscape(totalVolunteers)).Append(',')
           .Append(CsvEscape(null)).Append(',')
@@ -157,8 +159,19 @@ public static class ResultExporter
         var doneCount = ordered.Count(c => c.Status == "done");
         var sb = new StringBuilder();
         sb.AppendLine($"Compute Job #{job.Id}: {job.Title}");
-        sb.AppendLine($"Type: {job.JobType}");
-        sb.AppendLine($"Range: {job.InputRange}");
+        sb.AppendLine($"Type: {JobDisplayHelper.GetFriendlyName(job.JobType)} ({job.JobType})");
+        if (job.JobType == "n_queens" && JobDisplayHelper.TryGetNQueensBoardSize(job.JobParams, job.InputRange) is int boardN)
+        {
+            sb.AppendLine($"Board: {boardN} x {boardN}");
+            if (JobDisplayHelper.GetKnownNQueensCount(boardN) is long knownCount)
+            {
+                sb.AppendLine($"Known Count ({boardN} x {boardN}): {knownCount.ToString("N0", CultureInfo.InvariantCulture)}");
+            }
+        }
+        else
+        {
+            sb.AppendLine($"Range: {job.InputRange}");
+        }
         sb.AppendLine($"Result Status: {(combined.IsPartial ? "PARTIAL (incomplete)" : "FINAL")}");
         sb.AppendLine($"Result: {combined.SummaryText}");
         if (verification != null)

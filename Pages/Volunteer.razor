@@ -143,14 +143,21 @@
                             <div class="min-h-[1.125rem] flex items-center justify-center">
                                 <div class="inline-flex items-center gap-2 font-mono text-xs uppercase text-[#e5b83a]">
                                     <span class="inline-block h-1.5 w-1.5 rounded-full bg-[#e5b83a]" aria-hidden="true"></span>
-                                    <span>@activeJob.JobType</span>
+                                    <span>@JobDisplayHelper.GetFriendlyName(activeJob.JobType)</span>
                                 </div>
                             </div>
                             <h2 class="text-xl font-semibold text-[#e6edf3] font-mono">
                                 Job #@currentChunk.JobId · Chunk #@currentChunk.ChunkIndex
                             </h2>
                             <p class="min-h-[1.125rem] font-mono text-xs text-[#8b9bb4] break-all">
-                                Slice: <span class="text-[#e6edf3]">@currentChunk.InputSlice</span>
+                                @if (activeJob.JobType == "n_queens")
+                                {
+                                    <span>Board: <span class="text-[#e6edf3]">@JobDisplayHelper.FormatRangeOrBoard(activeJob.JobType, activeJob.InputRange, activeJob.JobParams)</span> (slice @currentChunk.InputSlice)</span>
+                                }
+                                else
+                                {
+                                    <span>Slice: <span class="text-[#e6edf3]">@currentChunk.InputSlice</span></span>
+                                }
                             </p>
                         </div>
                     }
