@@ -54,6 +54,12 @@
                       class="@lightClass"
                       style="@($"left: {light.LeftPct.ToString("0.##", CultureInfo.InvariantCulture)}%; top: {light.TopPct.ToString("0.##", CultureInfo.InvariantCulture)}%;")"></span>
             }
+            @if (isWorking)
+            {
+                <div class="donate-orbit">
+                    <span class="donate-orbit-firefly"></span>
+                </div>
+            }
         </div>
 
         <!-- Availability Readout (reserved height) -->

@@ -281,6 +281,32 @@
   .donate-light-leaving {
     opacity: 0;
   }
+
+  .donate-orbit {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 4.5rem;
+    height: 4.5rem;
+    margin-left: -2.25rem;
+    margin-top: -2.25rem;
+    border-radius: 9999px;
+    border: 1px dashed rgb(229 184 58 / 0.25);
+    pointer-events: none;
+  }
+
+  .donate-orbit-firefly {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: 0.625rem;
+    height: 0.625rem;
+    margin-left: -0.3125rem;
+    margin-top: -0.3125rem;
+    border-radius: 9999px;
+    background-color: #f6d56f;
+    box-shadow: var(--firefly-halo);
+  }
 }
 
 @keyframes firefly-pulse {
@@ -400,6 +426,15 @@
   }
 }
 
+@keyframes firefly-orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .chunk-changed {
     animation: chunk-flash 480ms cubic-bezier(0.22, 1, 0.36, 1) 1;
@@ -443,6 +478,10 @@
 
   .donate-light-entering {
     animation: light-fade-in 400ms ease-out 1;
+  }
+
+  .donate-orbit {
+    animation: firefly-orbit 3.2s linear infinite;
   }
 }
 
