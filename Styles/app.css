@@ -93,7 +93,17 @@
     font-weight: 500;
     line-height: 1;
     white-space: nowrap;
-    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, opacity 150ms ease;
+  }
+
+  /* Button press feedback and short transitions; remove this block (and :active fills below) to revert. */
+  @media (prefers-reduced-motion: no-preference) {
+    .btn {
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, opacity 140ms ease, transform 140ms ease;
+    }
+
+    .btn:active:not(:disabled):not([aria-disabled="true"]) {
+      transform: translateY(1px);
+    }
   }
 
   .btn-lg {
@@ -135,6 +145,10 @@
     color: var(--firefly-amber);
   }
 
+  .btn-secondary:active:not(:disabled):not([aria-disabled="true"]) {
+    background-color: rgb(229 184 58 / 0.08);
+  }
+
   .btn-danger {
     background-color: transparent;
     color: #f87171;
@@ -145,6 +159,10 @@
     background-color: rgb(69 10 10 / 0.3);
     border-color: rgb(239 68 68 / 0.55);
     color: #fca5a5;
+  }
+
+  .btn-danger:active:not(:disabled):not([aria-disabled="true"]) {
+    background-color: rgb(69 10 10 / 0.48);
   }
 
   .field {
@@ -724,6 +742,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .btn,
+  .btn:active:not(:disabled):not([aria-disabled="true"]) {
+    transition: none;
+    transform: none;
+  }
+
   .ambient-fireflies {
     display: none;
   }
