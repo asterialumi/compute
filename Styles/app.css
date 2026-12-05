@@ -395,6 +395,14 @@
   .toast-enter {
     animation: toast-enter 200ms cubic-bezier(0.22, 1, 0.36, 1) 1;
   }
+
+  .presence-dot-changed {
+    animation: live-blink 500ms ease-out 1;
+  }
+
+  .presence-count-changed {
+    animation: result-crossfade 320ms ease-out 1;
+  }
 }
 
 .job-card-grid {
