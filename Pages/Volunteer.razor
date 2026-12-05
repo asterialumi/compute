@@ -1,15 +1,20 @@
 @page "/volunteer"
+@using System.Globalization
+@using Compute.Models
 @using Compute.Services
+@using static Supabase.Postgrest.Constants
+@inject Supabase.Client Db
 @inject ChunkClaimService ClaimService
 @inject VolunteerIdentityService IdentityService
+@inject ToastService Toasts
 @inject IJSRuntime JS
 @implements IAsyncDisposable
 
-<div class="max-w-2xl mx-auto space-y-8">
+<div class="max-w-2xl mx-auto space-y-6 sm:space-y-8">
     <!-- Header -->
     <div class="text-center space-y-2 pb-6 border-b border-[#222d3b]">
-        <div class="inline-flex items-center space-x-2 bg-[#11171e] px-3 py-1 rounded-full border border-[#222d3b] text-xs font-mono text-[#8b9bb4] mb-2">
-            <span class="inline-block h-2 w-2 rounded-full @(isWorking ? "bg-[#e5b83a] animate-pulse" : "bg-[#2d3b4e]")"></span>
+        <div class="inline-flex items-center gap-2 text-xs font-mono text-[#8b9bb4] mb-1">
+            <span class="inline-block h-2 w-2 rounded-full @(isWorking ? "bg-[#e5b83a] firefly-running" : "bg-[#2d3b4e]")" aria-hidden="true"></span>
             <span>VOLUNTEER ID: <span class="text-[#e5b83a]">@volunteerLabel</span></span>
         </div>
         <h1 class="text-2xl font-semibold tracking-tight text-[#e6edf3]">Donate a Tab</h1>
@@ -18,122 +23,129 @@
         </p>
     </div>
 
-    @if (!string.IsNullOrEmpty(errorMessage))
-    {
-        <div class="p-4 rounded-md border border-red-500/30 bg-red-950/30 text-red-300 text-sm flex items-center justify-between">
-            <span>@errorMessage</span>
-            <button @onclick="() => errorMessage = null" class="text-red-400 hover:text-red-200">✕</button>
-        </div>
-    }
-
-    @if (!string.IsNullOrEmpty(statusMessage))
-    {
-        <div class="p-4 rounded-md border border-[#222d3b] bg-[#11171e] text-[#8b9bb4] font-mono text-xs flex items-center justify-between">
-            <span>@statusMessage</span>
-            <button @onclick="() => statusMessage = null" class="text-[#8b9bb4] hover:text-[#e6edf3]">✕</button>
-        </div>
-    }
-
     <!-- Target Job Filter Info -->
     @if (JobId.HasValue)
     {
-        <div class="flex items-center justify-between p-3 rounded-md border border-[#222d3b] bg-[#11171e] text-xs font-mono">
+        <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-md border border-[#222d3b] bg-[#11171e] text-xs font-mono">
             <span class="text-[#8b9bb4]">LOCKED TO JOB: <span class="text-[#e6edf3]">#@JobId.Value</span></span>
-            <a href="volunteer" class="text-[#e5b83a] hover:underline">Clear filter (work any open job)</a>
+            <a href="volunteer" class="text-[#e5b83a] hover:underline whitespace-nowrap">Clear filter (work any open job)</a>
         </div>
     }
 
     <!-- Main Work Execution Card -->
-    <div class="rounded-lg border border-[#222d3b] bg-[#11171e] p-8 shadow-xl text-center space-y-6">
-        @if (!isLoopRunning)
-        {
-            <div class="space-y-4 py-6">
-                <div class="mx-auto h-16 w-16 rounded-full border border-[#2d3b4e] bg-[#0b0f14] flex items-center justify-center">
-                    <span class="inline-block h-3 w-3 rounded-full bg-[#8b9bb4]"></span>
-                </div>
-                <div class="space-y-1">
-                    <h2 class="text-lg font-medium text-[#e6edf3]">Tab Idle</h2>
-                    <p class="text-xs font-mono text-[#8b9bb4]">
-                        @(justCompletedChunk != null
-                            ? $"Last completed: Job #{justCompletedChunk.JobId} · Chunk #{justCompletedChunk.ChunkIndex}"
-                            : "Ready to claim chunks one at a time.")
-                    </p>
-                </div>
+    <div class="rounded-lg border border-[#222d3b] bg-[#11171e] overflow-hidden shadow-xl text-center">
+        <!-- Pending-chunk dot-grid field -->
+        <div class="relative h-32 sm:h-36 border-b border-[#222d3b] donate-dot-grid overflow-hidden" aria-hidden="true">
+            @foreach (var light in renderedLights)
+            {
+                var lightClass = light.IsLeaving
+                    ? "donate-light donate-light-leaving"
+                    : light.IsEntering
+                        ? "donate-light donate-light-entering"
+                        : "donate-light";
+                <span @key="light.Key"
+                      class="@lightClass"
+                      style="@($"left: {light.LeftPct.ToString("0.##", CultureInfo.InvariantCulture)}%; top: {light.TopPct.ToString("0.##", CultureInfo.InvariantCulture)}%;")"></span>
+            }
+        </div>
 
-                @if (justCompletedChunk != null)
-                {
-                    <div class="p-3 rounded bg-[#0b0f14] border border-[#222d3b] text-left font-mono text-xs space-y-1 text-[#8b9bb4]">
-                        <div>Last Result: <span class="text-[#e5b83a]">@justCompletedChunk.ResultData</span></div>
-                        <div>Completed At: <span class="text-[#e6edf3]">@justCompletedChunk.CompletedAt?.ToLocalTime().ToString("T")</span></div>
-                    </div>
-                }
+        <!-- Availability Readout (reserved height) -->
+        <div class="px-4 sm:px-6 pt-5 min-h-[1.25rem] font-mono text-xs text-[#8b9bb4] tabular-nums">
+            @if (!hasLoadedAvailability)
+            {
+                <span>Checking available chunks...</span>
+            }
+            else
+            {
+                <span>@($"{totalPendingChunks} {(totalPendingChunks == 1 ? "chunk" : "chunks")} waiting across {waitingJobCount} {(waitingJobCount == 1 ? "job" : "jobs")}")</span>
+            }
+        </div>
 
-                <div class="pt-2 flex items-center justify-center space-x-3">
-                    <button @onclick="StartDonating"
-                            disabled="@isTransitioning"
-                            class="px-6 py-3 rounded-md bg-[#e5b83a] text-[#0b0f14] font-semibold text-sm hover:bg-[#f0c54f] active:bg-[#d4a82b] disabled:opacity-50 transition-all focus:outline-none focus:ring-2 focus:ring-[#e5b83a]/50">
-                        @(isTransitioning ? "Starting..." : "Start donating")
-                    </button>
-                    @if (justCompletedChunk != null)
-                    {
-                        <a href="jobs/@justCompletedChunk.JobId" class="px-4 py-3 rounded-md border border-[#222d3b] text-sm text-[#8b9bb4] hover:text-[#e6edf3]">
-                            Inspect job →
-                        </a>
-                    }
-                </div>
-            </div>
-        }
-        else
-        {
-            <!-- Active Auto-Loop View -->
-            <div class="space-y-6 py-6">
-                <div class="mx-auto h-20 w-20 rounded-full border border-[#e5b83a]/40 bg-[#0b0f14] flex items-center justify-center relative">
-                    <span class="inline-block h-5 w-5 rounded-full bg-[#e5b83a] animate-ping opacity-75"></span>
-                    <span class="inline-block h-4 w-4 rounded-full bg-[#e5b83a] absolute"></span>
-                </div>
-
-                @if (currentChunk != null && activeJob != null)
-                {
-                    <div class="space-y-2">
-                        <div class="inline-flex items-center space-x-2 font-mono text-xs uppercase px-2.5 py-0.5 rounded border border-[#e5b83a]/40 text-[#e5b83a] bg-[#17202a]">
-                            <span class="inline-block h-1.5 w-1.5 rounded-full bg-[#e5b83a]"></span>
-                            <span>@activeJob.JobType</span>
-                        </div>
-                        <h2 class="text-xl font-semibold text-[#e6edf3] font-mono">
-                            Job #@currentChunk.JobId · Chunk #@currentChunk.ChunkIndex
-                        </h2>
-                        <p class="font-mono text-xs text-[#8b9bb4]">
-                            Slice: <span class="text-[#e6edf3]">@currentChunk.InputSlice</span>
+        <div class="px-5 sm:px-8 pb-7 pt-4 space-y-6">
+            @if (!isLoopRunning)
+            {
+                <div class="space-y-4 py-2">
+                    <div class="space-y-1">
+                        <h2 class="text-lg font-medium text-[#e6edf3]">Tab Idle</h2>
+                        <p class="text-xs font-mono text-[#8b9bb4]">
+                            @(justCompletedChunk != null
+                                ? $"Last completed: Job #{justCompletedChunk.JobId} · Chunk #{justCompletedChunk.ChunkIndex}"
+                                : "Ready to claim chunks one at a time.")
                         </p>
                     </div>
-                }
-                else
-                {
-                    <div class="space-y-2">
-                        <h2 class="text-lg font-medium text-[#e6edf3] font-mono">Claiming next chunk...</h2>
+
+                    @if (justCompletedChunk != null)
+                    {
+                        <div class="p-3 rounded bg-[#0b0f14] border border-[#222d3b] text-left font-mono text-xs space-y-1 text-[#8b9bb4]">
+                            <div>Last Result: <span class="text-[#e5b83a] break-all">@justCompletedChunk.ResultData</span></div>
+                            <div>Completed At: <span class="text-[#e6edf3]">@justCompletedChunk.CompletedAt?.ToLocalTime().ToString("T")</span></div>
+                        </div>
+                    }
+
+                    <div class="pt-2 flex flex-wrap items-center justify-center gap-3">
+                        <button type="button"
+                                @onclick="StartDonating"
+                                disabled="@isTransitioning"
+                                class="btn btn-primary btn-lg">
+                            @(isTransitioning ? "Starting..." : "Start donating")
+                        </button>
+                        @if (justCompletedChunk != null)
+                        {
+                            <a href="jobs/@justCompletedChunk.JobId" class="btn btn-secondary">
+                                Inspect job →
+                            </a>
+                        }
                     </div>
-                }
-
-                <div class="font-mono text-3xl font-bold tracking-wider text-[#e5b83a] bg-[#0b0f14] py-3 px-6 rounded-md border border-[#222d3b] inline-block">
-                    @elapsedSeconds.ToString("00")s
                 </div>
+            }
+            else
+            {
+                <!-- Active Auto-Loop View -->
+                <div class="space-y-5 py-2">
+                    @if (currentChunk != null && activeJob != null)
+                    {
+                        <div class="space-y-2">
+                            <div class="inline-flex items-center gap-2 font-mono text-xs uppercase text-[#e5b83a]">
+                                <span class="inline-block h-1.5 w-1.5 rounded-full bg-[#e5b83a]" aria-hidden="true"></span>
+                                <span>@activeJob.JobType</span>
+                            </div>
+                            <h2 class="text-xl font-semibold text-[#e6edf3] font-mono">
+                                Job #@currentChunk.JobId · Chunk #@currentChunk.ChunkIndex
+                            </h2>
+                            <p class="font-mono text-xs text-[#8b9bb4] break-all">
+                                Slice: <span class="text-[#e6edf3]">@currentChunk.InputSlice</span>
+                            </p>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="space-y-2">
+                            <h2 class="text-lg font-medium text-[#e6edf3] font-mono">Claiming next chunk...</h2>
+                        </div>
+                    }
 
-                <div>
-                    <button @onclick="StopDonating"
-                            disabled="@isTransitioning"
-                            class="px-5 py-2.5 rounded-md border border-red-500/40 text-red-300 hover:bg-red-950/30 font-medium text-sm disabled:opacity-50 transition-all">
-                        @(isTransitioning ? "Stopping..." : "Stop")
-                    </button>
+                    <div class="font-mono text-3xl font-bold tracking-wider text-[#e5b83a] bg-[#0b0f14] py-3 px-6 rounded-md border border-[#222d3b] inline-block tabular-nums">
+                        @elapsedSeconds.ToString("00")s
+                    </div>
+
+                    <div>
+                        <button type="button"
+                                @onclick="StopDonating"
+                                disabled="@isTransitioning"
+                                class="btn btn-danger">
+                            @(isTransitioning ? "Stopping..." : "Stop")
+                        </button>
+                    </div>
                 </div>
-            </div>
-        }
+            }
+        </div>
     </div>
 
     <!-- Session Stats -->
     <div class="grid grid-cols-2 gap-4 p-4 rounded-lg border border-[#222d3b] bg-[#11171e] text-center font-mono text-xs">
         <div>
             <span class="text-[#8b9bb4] block mb-1">CHUNKS COMPLETED THIS SESSION</span>
-            <span class="text-lg font-bold text-[#e5b83a]">@sessionCompletedCount</span>
+            <span class="text-lg font-bold text-[#e5b83a] tabular-nums">@sessionCompletedCount</span>
         </div>
         <div>
             <span class="text-[#8b9bb4] block mb-1">WORKER STATUS</span>
@@ -143,6 +155,18 @@
 </div>
 
 @code {
+    private const int MaxFieldLights = 30;
+    private static readonly string[] SupportedTypesFilter = ChunkClaimService.SupportedJobTypes.ToArray();
+
+    private sealed class FieldLight
+    {
+        public string Key { get; init; } = "";
+        public double LeftPct { get; init; }
+        public double TopPct { get; init; }
+        public bool IsEntering { get; set; }
+        public bool IsLeaving { get; set; }
+    }
+
     [SupplyParameterFromQuery]
     public long? JobId { get; set; }
 
@@ -157,8 +181,13 @@
     private bool isDisposed = false;
     private int sessionCompletedCount = 0;
     private int elapsedSeconds = 0;
-    private string? errorMessage;
-    private string? statusMessage;
+
+    private bool hasLoadedAvailability = false;
+    private int totalPendingChunks = 0;
+    private int waitingJobCount = 0;
+    private long? lastAvailabilityJobId;
+    private readonly List<FieldLight> renderedLights = new();
+    private CancellationTokenSource? lightCleanupCts;
 
     private CancellationTokenSource? loopCts;
     private Task? loopTask;
@@ -168,6 +197,17 @@
     protected override async Task OnInitializedAsync()
     {
         volunteerLabel = await IdentityService.GetVolunteerLabelAsync();
+        lastAvailabilityJobId = JobId;
+        await LoadAvailabilityAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (hasLoadedAvailability && lastAvailabilityJobId != JobId && !isLoopRunning)
+        {
+            lastAvailabilityJobId = JobId;
+            await LoadAvailabilityAsync();
+        }
     }
 
     private Task StartDonating()
@@ -176,8 +216,6 @@
 
         isTransitioning = true;
         stopRequested = false;
-        errorMessage = null;
-        statusMessage = null;
         isLoopRunning = true;
 
         var cts = new CancellationTokenSource();
@@ -202,9 +240,14 @@
 
             if (activeJob == null)
             {
-                statusMessage = JobId.HasValue
-                    ? $"Job #{JobId.Value} was not found, or has been archived or deleted."
-                    : "No open jobs available right now.";
+                if (JobId.HasValue)
+                {
+                    Toasts.ShowError($"Job #{JobId.Value} was not found, or has been archived or deleted.");
+                }
+                else
+                {
+                    Toasts.ShowInfo("No open jobs available right now.");
+                }
                 return;
             }
 
@@ -214,7 +257,7 @@
                 {
                     if (JobId.HasValue)
                     {
-                        statusMessage = $"Job #{JobId.Value} has no claimable chunks remaining.";
+                        Toasts.ShowInfo($"Job #{JobId.Value} has no claimable chunks remaining.");
                         break;
                     }
 
@@ -226,7 +269,7 @@
 
                     if (activeJob == null)
                     {
-                        statusMessage = "No claimable chunks remain in any open job.";
+                        Toasts.ShowInfo("No claimable chunks remain in any open job.");
                         break;
                     }
                 }
@@ -257,9 +300,14 @@
 
                     if (JobId.HasValue)
                     {
-                        statusMessage = refreshedJob == null
-                            ? $"Job #{JobId.Value} was archived or deleted. Stopped claiming."
-                            : $"No claimable chunks remain for Job #{JobId.Value}.";
+                        if (refreshedJob == null)
+                        {
+                            Toasts.ShowError($"Job #{JobId.Value} was archived or deleted. Stopped claiming.");
+                        }
+                        else
+                        {
+                            Toasts.ShowInfo($"No claimable chunks remain for Job #{JobId.Value}.");
+                        }
                         break;
                     }
 
@@ -276,11 +324,11 @@
                         {
                             continue;
                         }
-                        statusMessage = "No claimable chunks remain in any open job.";
+                        Toasts.ShowInfo("No claimable chunks remain in any open job.");
                         break;
                     }
 
-                    statusMessage = "No claimable chunks remain right now.";
+                    Toasts.ShowInfo("No claimable chunks remain right now.");
                     break;
                 }
 
@@ -366,7 +414,7 @@
         catch (Exception ex)
         {
             Console.Error.WriteLine($"Volunteer loop error: {ex}");
-            errorMessage = $"Volunteer loop error: {ex.Message}";
+            Toasts.ShowError($"Volunteer loop error: {ex.Message}");
         }
         finally
         {
@@ -387,6 +435,10 @@
             loopTask = null;
 
             await SetTitleSafe("Compute");
+            if (!isDisposed)
+            {
+                await LoadAvailabilityAsync();
+            }
             SafeStateHasChanged();
         }
     }
@@ -415,7 +467,7 @@
         }
         finally
         {
-            statusMessage = "Stopped volunteering.";
+            Toasts.ShowInfo("Stopped volunteering.");
             isTransitioning = false;
         }
     }
@@ -502,10 +554,220 @@
         catch { }
     }
 
+    private async Task LoadAvailabilityAsync()
+    {
+        if (isDisposed) return;
+
+        try
+        {
+            var query = Db.From<JobOverview>()
+                .Select("id, job_type, status, display_status, pending_chunks, archived_at, deleted_at")
+                .Where(j => j.DeletedAt == null && j.ArchivedAt == null);
+
+            if (JobId.HasValue)
+            {
+                query = query.Where(j => j.Id == JobId.Value);
+            }
+            else
+            {
+                query = query
+                    .Filter("status", Operator.In, new[] { "open", "in_progress" })
+                    .Filter("job_type", Operator.In, SupportedTypesFilter)
+                    .Order(j => j.Id, Ordering.Ascending)
+                    .Range(0, 199);
+            }
+
+            var res = await query.Get();
+            var claimableJobs = res.Models
+                .Where(j => j.DeletedAt == null
+                    && j.ArchivedAt == null
+                    && j.PendingChunks > 0
+                    && ChunkClaimService.SupportedJobTypes.Contains(j.JobType ?? ""))
+                .OrderBy(j => j.Id)
+                .ToList();
+
+            totalPendingChunks = claimableJobs.Sum(j => j.PendingChunks);
+            waitingJobCount = claimableJobs.Count;
+            hasLoadedAvailability = true;
+
+            UpdateFieldLights(claimableJobs);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Availability load error: {ex}");
+        }
+    }
+
+    private void UpdateFieldLights(List<JobOverview> claimableJobs)
+    {
+        var desiredLights = BuildLightSlots(claimableJobs);
+        var desiredByKey = desiredLights.ToDictionary(l => l.Key, StringComparer.Ordinal);
+        var existingByKey = renderedLights.ToDictionary(l => l.Key, StringComparer.Ordinal);
+
+        var anyLeaving = false;
+
+        foreach (var existing in renderedLights)
+        {
+            if (desiredByKey.ContainsKey(existing.Key))
+            {
+                existing.IsLeaving = false;
+                existing.IsEntering = false;
+            }
+            else
+            {
+                existing.IsLeaving = true;
+                existing.IsEntering = false;
+                anyLeaving = true;
+            }
+        }
+
+        foreach (var desired in desiredLights)
+        {
+            if (!existingByKey.ContainsKey(desired.Key))
+            {
+                desired.IsEntering = true;
+                renderedLights.Add(desired);
+            }
+        }
+
+        if (anyLeaving)
+        {
+            ScheduleLeavingCleanup();
+        }
+    }
+
+    private static List<FieldLight> BuildLightSlots(List<JobOverview> claimableJobs)
+    {
+        var totalPending = claimableJobs.Sum(j => j.PendingChunks);
+        var targetTotal = Math.Min(MaxFieldLights, totalPending);
+        var lights = new List<FieldLight>(targetTotal);
+        if (targetTotal <= 0 || claimableJobs.Count == 0)
+        {
+            return lights;
+        }
+
+        var allocations = new int[claimableJobs.Count];
+        if (totalPending <= MaxFieldLights)
+        {
+            for (int i = 0; i < claimableJobs.Count; i++)
+            {
+                allocations[i] = claimableJobs[i].PendingChunks;
+            }
+        }
+        else if (claimableJobs.Count >= MaxFieldLights)
+        {
+            for (int i = 0; i < MaxFieldLights; i++)
+            {
+                allocations[i] = 1;
+            }
+        }
+        else
+        {
+            var remainders = new (int Index, double Remainder)[claimableJobs.Count];
+            var assigned = 0;
+            for (int i = 0; i < claimableJobs.Count; i++)
+            {
+                var exact = (double)claimableJobs[i].PendingChunks * MaxFieldLights / totalPending;
+                var whole = Math.Max(1, (int)Math.Floor(exact));
+                whole = Math.Min(whole, claimableJobs[i].PendingChunks);
+                allocations[i] = whole;
+                assigned += whole;
+                remainders[i] = (i, exact - whole);
+            }
+
+            if (assigned > MaxFieldLights)
+            {
+                foreach (var idx in remainders.OrderBy(r => r.Remainder).Select(r => r.Index))
+                {
+                    while (assigned > MaxFieldLights && allocations[idx] > 1)
+                    {
+                        allocations[idx]--;
+                        assigned--;
+                    }
+                }
+            }
+            else if (assigned < MaxFieldLights)
+            {
+                foreach (var idx in remainders.OrderByDescending(r => r.Remainder).Select(r => r.Index))
+                {
+                    if (assigned >= MaxFieldLights) break;
+                    if (allocations[idx] < claimableJobs[idx].PendingChunks)
+                    {
+                        allocations[idx]++;
+                        assigned++;
+                    }
+                }
+            }
+        }
+
+        for (int i = 0; i < claimableJobs.Count; i++)
+        {
+            var jobId = claimableJobs[i].Id;
+            for (int slot = 0; slot < allocations[i]; slot++)
+            {
+                var (x, y) = GetSeededPosition(jobId, slot);
+                lights.Add(new FieldLight
+                {
+                    Key = $"{jobId}-{slot}",
+                    LeftPct = x,
+                    TopPct = y
+                });
+            }
+        }
+
+        return lights;
+    }
+
+    private static (double X, double Y) GetSeededPosition(long jobId, int slotIndex)
+    {
+        unchecked
+        {
+            ulong h1 = (ulong)jobId * 0x9E3779B97F4A7C15UL ^ ((ulong)(slotIndex + 1) * 0xBF58476D1CE4E5B9UL);
+            h1 = (h1 ^ (h1 >> 30)) * 0xBF58476D1CE4E5B9UL;
+            h1 = (h1 ^ (h1 >> 27)) * 0x94D049BB133111EBUL;
+            h1 ^= h1 >> 31;
+
+            ulong h2 = h1 * 0x9E3779B97F4A7C15UL ^ 0x517CC1B727220A95UL;
+            h2 = (h2 ^ (h2 >> 30)) * 0xBF58476D1CE4E5B9UL;
+            h2 = (h2 ^ (h2 >> 27)) * 0x94D049BB133111EBUL;
+            h2 ^= h2 >> 31;
+
+            var x = 6.0 + (h1 % 8801UL) / 100.0;
+            var y = 14.0 + (h2 % 7201UL) / 100.0;
+            return (x, y);
+        }
+    }
+
+    private void ScheduleLeavingCleanup()
+    {
+        lightCleanupCts?.Cancel();
+        lightCleanupCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        lightCleanupCts = cts;
+        _ = CleanupLeavingLightsAsync(cts.Token);
+    }
+
+    private async Task CleanupLeavingLightsAsync(CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(420, token);
+            if (!token.IsCancellationRequested && !isDisposed)
+            {
+                renderedLights.RemoveAll(l => l.IsLeaving);
+                SafeStateHasChanged();
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
     public async ValueTask DisposeAsync()
     {
         isDisposed = true;
         stopRequested = true;
+        lightCleanupCts?.Cancel();
+        lightCleanupCts?.Dispose();
+        lightCleanupCts = null;
         loopCts?.Cancel();
         StopElapsedTimer();
 

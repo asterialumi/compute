@@ -3,6 +3,7 @@ namespace Compute.Services;
 public enum ToastKind
 {
     Success,
+    Info,
     Error
 }
 
@@ -23,6 +24,9 @@ public sealed class ToastService : IDisposable
 
     public void ShowSuccess(string message, int durationMs = DefaultSuccessMs) =>
         Show(ToastKind.Success, message, durationMs);
+
+    public void ShowInfo(string message, int durationMs = DefaultSuccessMs) =>
+        Show(ToastKind.Info, message, durationMs);
 
     public void ShowError(string message, int durationMs = DefaultErrorMs) =>
         Show(ToastKind.Error, message, durationMs);
