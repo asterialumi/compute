@@ -77,6 +77,12 @@
     transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, opacity 150ms ease;
   }
 
+  .btn-lg {
+    height: 2.75rem;
+    padding: 0 1.5rem;
+    font-size: 0.9375rem;
+  }
+
   .btn:disabled,
   .btn[aria-disabled="true"] {
     opacity: 0.45;
@@ -353,7 +359,7 @@
 @keyframes toast-enter {
   0% {
     opacity: 0;
-    transform: translateY(-6px);
+    transform: translateY(8px);
   }
   100% {
     opacity: 1;

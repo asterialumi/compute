@@ -26,9 +26,9 @@
             </div>
             <p class="text-sm text-[#8b9bb4] mt-1">Distributed workload queue. Anyone with an open browser tab can claim and process chunks.</p>
         </div>
-        <div>
+        <div class="shrink-0">
             <button @onclick="() => showCreateModal = true"
-                    class="btn btn-primary">
+                    class="btn btn-primary btn-lg">
                 Post new job
             </button>
         </div>
@@ -431,12 +431,6 @@
                     var rangeValid = TryGetValidatedRange(out _, out _, out var rangeTotal, out var rangeValidationError);
                     var isRangeFieldsInvalid = !rangeValid;
                 }
-                @if (!string.IsNullOrEmpty(modalErrorMessage))
-                {
-                    <div class="p-2.5 rounded-md border border-red-500/30 bg-red-950/30 text-red-300 text-xs" role="alert">
-                        @modalErrorMessage
-                    </div>
-                }
 
                 <div>
                     <span id="post-job-type-label" class="block text-xs font-medium text-[#8b9bb4] mb-1">Job Type</span>
@@ -706,10 +700,14 @@
                 var submitBlockedReason = GetCreateDisabledReason();
             }
             <div class="w-full flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                <div class="min-h-[1.25rem] text-xs font-mono text-left">
+                <div class="min-h-[1.25rem] flex-1 min-w-0 text-xs font-mono text-left break-words">
                     @if (isSaving)
                     {
                         <span class="text-[#e5b83a]">Posting job and creating chunks...</span>
+                    }
+                    else if (!string.IsNullOrEmpty(modalErrorMessage))
+                    {
+                        <span class="text-red-300" role="alert">@modalErrorMessage</span>
                     }
                     else if (submitBlockedReason != null)
                     {
@@ -1492,14 +1490,12 @@
                 catch { }
 
                 modalErrorMessage = $"Failed to create work chunks (job was rolled back): {chunkEx.Message}";
-                Toasts.ShowError("Failed to create work chunks.");
                 return;
             }
         }
         catch (Exception ex)
         {
             modalErrorMessage = $"Failed to create job: {ex.Message}";
-            Toasts.ShowError($"Failed to create job: {ex.Message}");
         }
         finally
         {
