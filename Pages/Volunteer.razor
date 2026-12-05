@@ -233,7 +233,7 @@
 
     private async Task PollAvailabilityTickAsync()
     {
-        if (isDisposed || isLoopRunning) return;
+        if (isDisposed) return;
         await LoadAvailabilityAsync();
         SafeStateHasChanged();
     }
