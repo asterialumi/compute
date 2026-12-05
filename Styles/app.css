@@ -328,13 +328,13 @@
   .donate-orbit-firefly {
     position: absolute;
     left: 50%;
-    top: -1px;
+    top: 50%;
     width: 0.5rem;
     height: 0.5rem;
-    margin-left: -0.25rem;
     border-radius: 9999px;
     background-color: #f6d56f;
     box-shadow: var(--firefly-halo);
+    transform: translate(-50%, calc(-50% - 1.375rem));
   }
 
   .donate-status-pulse {
