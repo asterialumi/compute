@@ -864,7 +864,7 @@
             var jobId = claimableJobs[i].Id;
             for (int slot = 0; slot < allocations[i]; slot++)
             {
-                var (x, y) = GetSeededPosition(jobId, slot);
+                var (x, y) = GetNonOverlappingSeededPosition(jobId, slot, lights);
                 lights.Add(new FieldLight
                 {
                     Key = $"{jobId}-{slot}",
@@ -877,11 +877,58 @@
         return lights;
     }
 
-    private static (double X, double Y) GetSeededPosition(long jobId, int slotIndex)
+    private const double MinLightDxPct = 3.5;
+    private const double MinLightDyPct = 8.8;
+    private const int MaxLightPlacementAttempts = 48;
+
+    private static (double X, double Y) GetNonOverlappingSeededPosition(long jobId, int slotIndex, List<FieldLight> existingLights)
+    {
+        var bestCandidate = GetSeededPosition(jobId, slotIndex, 0);
+        if (existingLights.Count == 0)
+        {
+            return bestCandidate;
+        }
+
+        var bestMinDistSq = -1.0;
+
+        for (int attempt = 0; attempt < MaxLightPlacementAttempts; attempt++)
+        {
+            var candidate = GetSeededPosition(jobId, slotIndex, attempt);
+            var minDistSq = double.MaxValue;
+
+            foreach (var existing in existingLights)
+            {
+                var dx = (candidate.X - existing.LeftPct) / MinLightDxPct;
+                var dy = (candidate.Y - existing.TopPct) / MinLightDyPct;
+                var distSq = (dx * dx) + (dy * dy);
+                if (distSq < minDistSq)
+                {
+                    minDistSq = distSq;
+                }
+            }
+
+            if (minDistSq >= 1.0)
+            {
+                return candidate;
+            }
+
+            if (minDistSq > bestMinDistSq)
+            {
+                bestMinDistSq = minDistSq;
+                bestCandidate = candidate;
+            }
+        }
+
+        return bestCandidate;
+    }
+
+    private static (double X, double Y) GetSeededPosition(long jobId, int slotIndex, int attempt = 0)
     {
         unchecked
         {
-            ulong h1 = (ulong)jobId * 0x9E3779B97F4A7C15UL ^ ((ulong)(slotIndex + 1) * 0xBF58476D1CE4E5B9UL);
+            ulong h1 = (ulong)jobId * 0x9E3779B97F4A7C15UL
+                ^ ((ulong)(slotIndex + 1) * 0xBF58476D1CE4E5B9UL)
+                ^ ((ulong)attempt * 0x94D049BB133111EBUL);
             h1 = (h1 ^ (h1 >> 30)) * 0xBF58476D1CE4E5B9UL;
             h1 = (h1 ^ (h1 >> 27)) * 0x94D049BB133111EBUL;
             h1 ^= h1 >> 31;
