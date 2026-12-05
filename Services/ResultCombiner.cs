@@ -46,38 +46,40 @@ public static class ResultCombiner
 
         return job.JobType switch
         {
-            "count_primes" => CombineCountPrimes(doneChunks, isPartial, distinctVolunteers, elapsed),
+            "count_primes" => CombineIntegerSum(doneChunks, isPartial, distinctVolunteers, elapsed, total => $"{total:N0} primes"),
             "collatz_longest" => CombineCollatzLongest(doneChunks, isPartial, distinctVolunteers, elapsed),
             "hash_search" => CombineHashSearch(doneChunks, isPartial, distinctVolunteers, elapsed, job.JobParams),
+            "n_queens" => CombineIntegerSum(doneChunks, isPartial, distinctVolunteers, elapsed, total => $"{total:N0} {(total == 1 ? "solution" : "solutions")}"),
             _ => new CombinedResult(false, isPartial, "Unsupported job type.", null, distinctVolunteers, elapsed)
         };
     }
 
-    private static CombinedResult CombineCountPrimes(
+    private static CombinedResult CombineIntegerSum(
         IReadOnlyList<WorkChunk> doneChunks,
         bool isPartial,
         int distinctVolunteers,
-        TimeSpan? elapsed)
+        TimeSpan? elapsed,
+        Func<long, string> formatSummary)
     {
         if (doneChunks.Count == 0)
         {
             return new CombinedResult(false, isPartial, "Waiting for completed chunks...", null, distinctVolunteers, elapsed);
         }
 
-        long totalPrimes = 0;
+        long total = 0;
         foreach (var chunk in doneChunks)
         {
             if (long.TryParse(chunk.ResultData?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var count))
             {
-                totalPrimes += count;
+                total += count;
             }
         }
 
         return new CombinedResult(
             true,
             isPartial,
-            $"{totalPrimes:N0} primes",
-            totalPrimes.ToString(CultureInfo.InvariantCulture),
+            formatSummary(total),
+            total.ToString(CultureInfo.InvariantCulture),
             distinctVolunteers,
             elapsed);
     }

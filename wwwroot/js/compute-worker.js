@@ -89,6 +89,44 @@ function collatzLongest(start, end) {
     return JSON.stringify({ n: bestN, steps: bestSteps });
 }
 
+function countNQueensSlice(start, end, n) {
+    if (!Number.isSafeInteger(n) || n < 4 || n > 16) {
+        throw new Error(`Invalid N-Queens board size: '${n}'`);
+    }
+    const maxIndex = n * n - 1;
+    const low = Math.max(0, start);
+    const high = Math.min(maxIndex, end);
+    if (low > high) return "0";
+
+    const allCols = (1 << n) - 1;
+    function solve(cols, ld, rd) {
+        if (cols === allCols) return 1;
+        let solutions = 0;
+        let avail = allCols & ~(cols | ld | rd);
+        while (avail) {
+            const bit = avail & -avail;
+            avail ^= bit;
+            solutions += solve(cols | bit, ((ld | bit) << 1) & allCols, (rd | bit) >>> 1);
+        }
+        return solutions;
+    }
+
+    let total = 0;
+    for (let idx = low; idx <= high; idx++) {
+        const c0 = Math.floor(idx / n);
+        const c1 = idx % n;
+        if (c0 === c1 || Math.abs(c0 - c1) === 1) continue;
+        const b0 = 1 << c0;
+        const b1 = 1 << c1;
+        const cols = b0 | b1;
+        const ld = (((b0 << 1) | b1) << 1) & allCols;
+        const rd = ((b0 >>> 1) | b1) >>> 1;
+        total += solve(cols, ld, rd);
+    }
+
+    return String(total);
+}
+
 const handlers = {
     count_primes: (inputSlice) => {
         const { start, end } = parseSlice(inputSlice);
@@ -112,6 +150,11 @@ const handlers = {
             }
         }
         return JSON.stringify({ found: false });
+    },
+    n_queens: (inputSlice, jobParams) => {
+        const { start, end } = parseSlice(inputSlice);
+        const n = (jobParams && jobParams.n !== undefined) ? Number(jobParams.n) : 12;
+        return countNQueensSlice(start, end, n);
     }
 };
 
