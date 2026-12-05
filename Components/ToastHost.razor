@@ -2,7 +2,7 @@
 @inject ToastService Toasts
 @implements IDisposable
 
-<div class="fixed bottom-4 left-4 right-4 mx-auto max-w-sm sm:mx-0 sm:left-auto sm:right-4 sm:w-96 sm:max-w-none z-[60] pointer-events-none flex flex-col gap-2"
+<div class="fixed bottom-6 left-4 right-4 items-center sm:left-auto sm:right-6 sm:items-end z-[60] pointer-events-none flex flex-col gap-2"
      role="region"
      aria-label="Notifications"
      aria-live="polite"
@@ -18,7 +18,7 @@
                 : "border-[#e5b83a]/45 bg-[#11171e] text-[#e6edf3]";
         <div @key="toast.Id"
              role="status"
-             class="pointer-events-auto toast-enter rounded-md border px-3.5 py-2.5 shadow-xl text-sm flex items-start justify-between gap-3 @toastStyle">
+             class="pointer-events-auto toast-enter w-fit min-w-[min(100%,16rem)] max-w-[min(100%,22rem)] rounded-md border px-3.5 py-2.5 shadow-xl text-sm flex items-start justify-between gap-3 @toastStyle">
             <div class="flex items-start gap-2.5 min-w-0">
                 @if (isError)
                 {
