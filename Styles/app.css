@@ -367,7 +367,7 @@
   }
 
   @media (max-width: 639px) {
-    .ambient-firefly:nth-child(n + 7) {
+    .ambient-firefly:nth-child(n + 11) {
       display: none;
     }
   }

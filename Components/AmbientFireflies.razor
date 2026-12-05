@@ -14,11 +14,11 @@
 }
 
 @code {
-    // Remove an entry to show the layer on that page, or set Enabled to false to turn it off everywhere.
+    // Add a route (for example "docs") to hide the layer on that page, or set Enabled to false to turn it off everywhere.
     [Parameter] public bool Enabled { get; set; } = true;
-    private static readonly string[] HiddenOnPaths = { "docs", "volunteer" };
+    private static readonly string[] HiddenOnPaths = Array.Empty<string>();
 
-    private const int FireflyCount = 10;
+    private const int FireflyCount = 18;
 
     private readonly List<FireflySpec> fireflies = new(FireflyCount);
     private DotNetObjectReference<AmbientFireflies>? selfRef;
