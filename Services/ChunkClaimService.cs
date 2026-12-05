@@ -10,7 +10,7 @@ public sealed class ChunkClaimService
 
     /// <summary>Job types the built-in Web Worker supports. Add here when adding a new type.</summary>
     public static readonly IReadOnlySet<string> SupportedJobTypes =
-        new HashSet<string>(StringComparer.Ordinal) { "count_primes", "collatz_longest", "hash_search" };
+        new HashSet<string>(StringComparer.Ordinal) { "count_primes", "collatz_longest", "hash_search", "n_queens" };
 
     private readonly Supabase.Client _db;
 

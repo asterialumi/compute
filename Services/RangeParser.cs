@@ -22,6 +22,7 @@ public static class RangeParser
     {
         "count_primes" => 1_000_000L,
         "collatz_longest" => 100_000L,
+        "n_queens" => 143L,
         _ => 1_048_575L
     };
 
@@ -160,6 +161,14 @@ public static class RangeParser
                 if (span > MaxHashSpan)
                 {
                     error = $"For SHA-256 prefix search, total nonces in range cannot exceed {MaxHashSpan:N0}.";
+                    return false;
+                }
+                break;
+
+            case "n_queens":
+                if (start != 0 || end < 15 || end > 255)
+                {
+                    error = "For N-Queens, range must cover 0..(N*N-1) for N between 4 and 16.";
                     return false;
                 }
                 break;

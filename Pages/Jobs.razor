@@ -92,6 +92,7 @@
                         <option value="count_primes">Count primes</option>
                         <option value="collatz_longest">Collatz longest</option>
                         <option value="hash_search">SHA-256 search</option>
+                        <option value="n_queens">N-Queens</option>
                     </select>
                 </div>
 
@@ -436,26 +437,7 @@
                                     class="type-card-item text-left rounded-md border p-2.5 flex flex-col justify-start items-start gap-1 transition-colors disabled:opacity-45 @(isSelected ? "border-[#e5b83a] bg-[#e5b83a]/10" : "border-[#222d3b] bg-[#0b0f14] hover:border-[#2d3b4e]")">
                                 <div class="flex items-center justify-between gap-2 w-full min-w-0">
                                     <span class="inline-flex items-center gap-1.5 min-w-0 text-sm font-medium @(isSelected ? "text-[#e5b83a]" : "text-[#e6edf3]")">
-                                        @if (option.Id == "count_primes")
-                                        {
-                                            <svg class="w-4 h-4 shrink-0 text-[#e5b83a]" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                                                <path d="M5.5 2.5v11M10.5 2.5v11M2.5 5.5h11M2.5 10.5h11" stroke-linecap="round" />
-                                            </svg>
-                                        }
-                                        else if (option.Id == "collatz_longest")
-                                        {
-                                            <svg class="w-4 h-4 shrink-0 text-[#e5b83a]" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                                                <path d="M2.5 11.5L6 6.5l3.5 3 4-5.5" stroke-linecap="round" stroke-linejoin="round" />
-                                                <path d="M11 4h2.5v2.5" stroke-linecap="round" stroke-linejoin="round" />
-                                            </svg>
-                                        }
-                                        else
-                                        {
-                                            <svg class="w-4 h-4 shrink-0 text-[#e5b83a]" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                                                <circle cx="5.5" cy="8" r="2.75" />
-                                                <path d="M8.25 8h5.25M11.5 8v2.25M13.5 8v1.5" stroke-linecap="round" />
-                                            </svg>
-                                        }
+                                        <JobTypeIcon JobType="@option.Id" CssClass="w-4 h-4 shrink-0 text-[#e5b83a]" />
                                         <span class="truncate whitespace-nowrap">@option.Name</span>
                                     </span>
                                     <span class="w-4 h-4 rounded-full shrink-0 inline-flex items-center justify-center border @(isSelected ? "border-[#e5b83a] bg-[#e5b83a] text-[#0b0f14]" : "border-[#2d3b4e] bg-transparent")" aria-hidden="true">
@@ -563,7 +545,72 @@
                         </div>
                     </div>
                 }
+                else if (newJobType == "n_queens")
+                {
+                    var boardSizeValid = TryGetValidatedNQueensSize(out var validN, out var nQueensError);
+                    var knownCount = boardSizeValid ? JobDisplayHelper.GetKnownNQueensCount(validN) : null;
+                    <div class="space-y-1">
+                        <div>
+                            <div class="flex items-center justify-between gap-2 mb-0.5">
+                                <label for="post-nqueens-size" class="block text-xs leading-4 font-medium text-[#8b9bb4]">
+                                    Board Size (N = @JobDisplayHelper.NQueensMinBoardSize–@JobDisplayHelper.NQueensMaxBoardSize)
+                                </label>
+                                <span class="text-[11px] leading-4 font-mono text-[#8b9bb4]">Default @JobDisplayHelper.NQueensDefaultBoardSize</span>
+                            </div>
+                            <input id="post-nqueens-size"
+                                   type="number"
+                                   min="@JobDisplayHelper.NQueensMinBoardSize"
+                                   max="@JobDisplayHelper.NQueensMaxBoardSize"
+                                   value="@newNQueensSizeInput"
+                                   @oninput="OnNQueensSizeInput"
+                                   @onblur="OnNQueensSizeBlur"
+                                   disabled="@isSaving"
+                                   aria-invalid="@(!boardSizeValid ? "true" : null)"
+                                   class="field w-full px-3 font-mono @(!boardSizeValid ? "border-red-500/60" : "")" />
+                        </div>
 
+                        <div class="text-xs leading-4 font-mono bg-[#0b0f14] px-2.5 py-1 rounded border border-[#222d3b] space-y-0.5">
+                            @if (!boardSizeValid)
+                            {
+                                <p class="min-h-[2rem] sm:min-h-[1rem] text-red-300" role="alert">@nQueensError</p>
+                            }
+                            else
+                            {
+                                <p class="min-h-[2rem] sm:min-h-[1rem] text-[#8b9bb4]">
+                                    Expected solutions: <span class="text-[#e6edf3]">@(knownCount?.ToString("N0", CultureInfo.InvariantCulture) ?? "—")</span>
+                                </p>
+                            }
+                            <p class="min-h-[2rem] sm:min-h-[1rem] text-[#8b9bb4]/80">
+                                Larger boards take much longer (16 x 16 has 14,772,512 solutions).
+                            </p>
+                        </div>
+                    </div>
+                }
+
+                @if (newJobType == "n_queens")
+                {
+                    var boardSizeValid = TryGetValidatedNQueensSize(out var validN, out _);
+                    var placements = (long)validN * validN;
+                    <div class="space-y-1">
+                        <span class="block text-xs leading-4 font-medium text-[#8b9bb4]">Search Space</span>
+                        <div class="min-h-[2.25rem] flex items-center text-xs leading-4 font-mono bg-[#0b0f14] px-2.5 py-1.5 rounded border border-[#222d3b]">
+                            @if (boardSizeValid)
+                            {
+                                <span class="text-[#e6edf3]">
+                                    Search space: 0..@(placements - 1) (@placements.ToString("N0", CultureInfo.InvariantCulture) placements of the first two rows)
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="text-[#8b9bb4]">
+                                    Enter a valid board size (@JobDisplayHelper.NQueensMinBoardSize–@JobDisplayHelper.NQueensMaxBoardSize) to compute the search space.
+                                </span>
+                            }
+                        </div>
+                    </div>
+                }
+                else
+                {
                 <div class="space-y-1">
                     <span class="block text-xs leading-4 font-medium text-[#8b9bb4]">
                         @(newJobType == "hash_search" ? "Nonce Range" : "Input Range")
@@ -626,6 +673,7 @@
                         }
                     </div>
                 </div>
+                }
 
                 @{
                     var effectiveMaxChunks = GetEffectiveMaxChunks();
@@ -759,7 +807,8 @@
     {
         ("count_primes", "Count primes", "Segmented sieve over a range."),
         ("collatz_longest", "Collatz longest", "Longest 3n + 1 sequence."),
-        ("hash_search", "SHA-256 search", "Lowest nonce matching hex prefix.")
+        ("hash_search", "SHA-256 search", "Lowest nonce matching hex prefix."),
+        ("n_queens", "N-Queens", "Count N queens on an N by N board.")
     };
 
     private static readonly (string Label, long Value)[] RangePresets =
@@ -778,6 +827,7 @@
     private string newJobToInput = "1,000,000";
     private string newHashSeed = "compute";
     private string newHashPrefix = "0000";
+    private string newNQueensSizeInput = "12";
     private string newJobOutputFormat = "plaintext";
     private int newJobChunkCount = 15;
     private string? chunkInputRaw;
@@ -1047,11 +1097,12 @@
         newJobType != "count_primes" ||
         newJobFromInput != RangeParser.FormatBound(RangeParser.GetDefaultFrom(newJobType)) ||
         newJobToInput != RangeParser.FormatBound(RangeParser.GetDefaultTo(newJobType)) ||
-        newJobOutputFormat != (newJobType == "count_primes" ? "plaintext" : "json") ||
+        newJobOutputFormat != ((newJobType == "count_primes" || newJobType == "n_queens") ? "plaintext" : "json") ||
         newJobChunkCount != 15 ||
         chunkInputRaw != null ||
         newHashSeed != "compute" ||
-        newHashPrefix != "0000";
+        newHashPrefix != "0000" ||
+        newNQueensSizeInput != "12";
 
     private void SelectJobType(string jobType)
     {
@@ -1059,9 +1110,11 @@
         newJobType = jobType;
         modalErrorMessage = null;
 
-        newJobOutputFormat = newJobType == "count_primes" ? "plaintext" : "json";
+        newJobOutputFormat = (newJobType == "count_primes" || newJobType == "n_queens") ? "plaintext" : "json";
         newJobFromInput = RangeParser.FormatBound(RangeParser.GetDefaultFrom(newJobType));
         newJobToInput = RangeParser.FormatBound(RangeParser.GetDefaultTo(newJobType));
+        newJobChunkCount = Math.Clamp(newJobChunkCount, RangeParser.MinChunks, GetEffectiveMaxChunks());
+        chunkInputRaw = null;
     }
 
     private async Task OnJobTypeKeyDownAsync(KeyboardEventArgs e, int index)
@@ -1150,8 +1203,57 @@
                end == RangeParser.GetPresetTo(newJobType, presetValue);
     }
 
+    private void OnNQueensSizeInput(ChangeEventArgs e)
+    {
+        newNQueensSizeInput = e.Value?.ToString() ?? "";
+        modalErrorMessage = null;
+    }
+
+    private void OnNQueensSizeBlur(FocusEventArgs e)
+    {
+        if (TryGetValidatedNQueensSize(out var n, out _))
+        {
+            newNQueensSizeInput = n.ToString(CultureInfo.InvariantCulture);
+            newJobChunkCount = Math.Clamp(newJobChunkCount, RangeParser.MinChunks, GetEffectiveMaxChunks());
+            chunkInputRaw = null;
+        }
+    }
+
+    private bool TryGetValidatedNQueensSize(out int boardSize, out string? error)
+    {
+        boardSize = JobDisplayHelper.NQueensDefaultBoardSize;
+        error = null;
+        var trimmed = newNQueensSizeInput.Trim();
+        if (!int.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+        {
+            error = $"Board size must be an integer between {JobDisplayHelper.NQueensMinBoardSize} and {JobDisplayHelper.NQueensMaxBoardSize}.";
+            return false;
+        }
+        if (parsed < JobDisplayHelper.NQueensMinBoardSize || parsed > JobDisplayHelper.NQueensMaxBoardSize)
+        {
+            error = $"Board size must be between {JobDisplayHelper.NQueensMinBoardSize} and {JobDisplayHelper.NQueensMaxBoardSize}.";
+            return false;
+        }
+        boardSize = parsed;
+        return true;
+    }
+
     private bool TryGetValidatedRange(out long start, out long end, out long totalValues, out string? error)
     {
+        if (newJobType == "n_queens")
+        {
+            start = 0;
+            end = 0;
+            totalValues = 0;
+            if (!TryGetValidatedNQueensSize(out var n, out error))
+            {
+                return false;
+            }
+            totalValues = (long)n * n;
+            end = totalValues - 1;
+            return true;
+        }
+
         totalValues = 0;
         if (!RangeParser.TryParseBounds(newJobFromInput, newJobToInput, out start, out end, out error))
         {
@@ -1326,19 +1428,23 @@
     {
         if (!TryGetValidatedRange(out _, out _, out var total, out _))
         {
-            return "Enter a valid From and To range to preview chunk size.";
+            return newJobType == "n_queens"
+                ? "Enter a valid board size to preview chunk size."
+                : "Enter a valid From and To range to preview chunk size.";
         }
 
+        var unitSingular = newJobType == "n_queens" ? "placement" : "value";
+        var unitPlural = newJobType == "n_queens" ? "placements" : "values";
         var effective = GetEffectiveChunkCount();
         if (effective == total)
         {
             return total == 1
-                ? "1 value in 1 chunk."
-                : $"Range has {total:N0} values · {total:N0} chunks (1 value each).";
+                ? $"1 {unitSingular} in 1 chunk."
+                : $"{total:N0} {unitPlural} · {total:N0} chunks (1 {unitSingular} each).";
         }
 
         var approx = Math.Max(1, total / effective);
-        return $"About {approx:N0} values per chunk ({effective} chunks).";
+        return $"About {approx:N0} {unitPlural} per chunk ({effective} chunks).";
     }
 
     private static bool IsHexString(string value)
@@ -1386,6 +1492,15 @@
             var seed = newHashSeed.Trim();
             var prefix = newHashPrefix.Trim().ToLowerInvariant();
             jobParams = JsonSerializer.Serialize(new { seed, prefix });
+        }
+        else if (newJobType == "n_queens")
+        {
+            if (!TryGetValidatedNQueensSize(out var boardSize, out var nError))
+            {
+                modalErrorMessage = nError;
+                return;
+            }
+            jobParams = JsonSerializer.Serialize(new { n = boardSize });
         }
 
         try
@@ -1446,6 +1561,7 @@
                 chunkInputRaw = null;
                 newHashSeed = "compute";
                 newHashPrefix = "0000";
+                newNQueensSizeInput = "12";
                 modalErrorMessage = null;
                 showCreateModal = false;
 
