@@ -112,7 +112,7 @@
             return new Promise((resolve, reject) => {
                 let worker;
                 try {
-                    worker = new Worker("js/compute-worker.js");
+                    worker = new Worker("js/compute-worker.js?v=20261206");
                 } catch (err) {
                     reject(new Error(`Failed to start Web Worker: ${err?.message || err}`));
                     return;
