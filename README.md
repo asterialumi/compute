@@ -68,8 +68,8 @@ Searches a nonce range for the first value where `SHA-256("{seed}:{nonce}")` sta
 
 The Jobs dashboard (`/` and `/jobs`) queries `public.job_overview` so card counts, activity timestamps, and `display_status` arrive in a single paged request:
 
-* **Tabs & Ownership**: Switch between **Active** and **Archived** views. Toggle **Only mine** on either tab to filter to jobs matching your browser's `localStorage` volunteer ID; owned cards show a **Yours** marker.
-* **Search & Filters**: Includes a 300 ms debounced title search (`ilike`), job type filter, and state filter (`open`, `in_progress`, `idle`, `completed` via `display_status`), plus **Clear filters**. All filtering happens in PostgreSQL before `.Get()`.
+* **Tabs & Ownership**: Switch between **Active** and **Archived** views. Toggle **Only mine** on either tab to filter to jobs matching your browser's `localStorage` volunteer ID; owned cards show a **you** marker.
+* **Search & Filters**: Includes a 300 ms debounced title search (`ilike`), job type filter, and state filter (`open`, `in_progress`, `idle`, `completed` via `display_status`), plus **✕**. All filtering happens in PostgreSQL before `.Get()`.
 * **Pagination**: Displays **12 jobs per page** (`PageSize = 12`) using `.Range(...)` with an exact total count in the same query (`Showing X to Y of N`). Filter changes reset to page 1, and emptying the current page on refresh steps back automatically.
 * **Live Updates & Feedback**: Auto-refreshes every 5 seconds via `VisibilityPoller` (pausing when the tab is hidden and refreshing on return) while preserving the current tab, search, filters, and page. Shows skeleton cards on first load only, fades in newly added cards, and flashes cards whose status or chunk counts changed (respecting `prefers-reduced-motion`).
 * **Card Grid Layout**: Uses CSS Grid (`repeat(auto-fill, minmax(min(100%, var(--job-card-min)), 1fr))`) inside the `max-w-6xl` container (up to 3 columns on desktop). To revert to a single-column list, change `--job-card-min: 20rem` to `100%` in [Styles/app.css](Styles/app.css) and rebuild CSS.
@@ -119,6 +119,9 @@ The "Firefly" motif represents every volunteer browser tab as a small light illu
 
 ## Behaviors
 
+* **Volunteer presence (`004`)**: Every open tab upserts its `localStorage` volunteer ID (`volunteer_label`) into `public.volunteer_presence` every 30 seconds while visible (a database trigger stamps `last_seen` server-side so browser clocks never matter; unseen rows are cleaned up after 7 days by `pg_cron`). The header polls `public.online_volunteers` (`online_count` for IDs seen within the last 2 minutes) every 10 seconds through `VisibilityPoller`, pausing when the tab is hidden and refreshing on return. Because presence uses `localStorage`, multiple tabs in one browser profile count as 1 volunteer, while separate profiles or incognito windows count separately.
+* **Donate a Tab live field**: While idle, the Donate page (`/volunteer`) polls `public.job_overview` every 5 seconds via `VisibilityPoller`, displays `"N chunks waiting across M jobs"`, and renders up to 30 seeded amber lights across a dot-grid field (excluding archived, deleted, and unsupported jobs). While a chunk is computing in the Web Worker, a brighter firefly orbits inside the field (respecting `prefers-reduced-motion`). Status updates and errors appear via `ToastService`.
+* **Docs tab (`/docs`)**: Listed as **Docs** in the header navigation. Fetches [wwwroot/docs/docs.md](wwwroot/docs/docs.md) and renders it with **Markdig** (`UseAdvancedExtensions().DisableHtml()`) in a reading-first ~70ch layout with raw HTML disabled and no animations.
 * **Idle status (`display_status = 'idle'`)**: Stored statuses in `jobs` remain `open`, `in_progress`, and `completed`. The `public.job_overview` view derives `idle` when an `in_progress` job has had no chunk claim or completion activity for 300 seconds (5 minutes). Idle jobs stay claimable by volunteers and display a dim badge plus an inactivity note on Inspect.
 * **Archive & Delete lifecycle**: Archiving (`archived_at`) moves a job from **Active** to the **Archived** tab and stops volunteers from claiming new chunks, while keeping results readable and exportable for everyone. Owners can archive `open`, `idle`, or `completed` jobs, but active `in_progress` jobs are blocked (re-checked against a fresh `job_overview` row right before updating). From **Archived**, owners can **Restore** (clearing `archived_at`, stamping `restored_at`, keeping the stored status, and resetting retention clocks) or **Delete** (soft delete via `deleted_at`, hiding the job in the app while keeping rows in PostgreSQL).
 * **Stop releases the running chunk**: Clicking **Stop** on the Donate page terminates the Web Worker and conditionally resets the claimed chunk back to `pending` (`volunteer_label` and `claimed_at` cleared). Navigating away from Donate inside the app runs the same best-effort release; closing the browser tab falls back to the 2-minute stale-claim rule.
@@ -153,8 +156,8 @@ This project strictly adheres to the 3 fast database habits:
 **Requires .NET 8 SDK.**
 
 ### 1. Database Setup (Supabase)
-1. Run [database/schema.sql](database/schema.sql) in the Supabase SQL Editor for a fresh database (tables, indexes, RLS policies, and `job_overview` view).
-2. If upgrading from an earlier schema, run migrations in order: [002_job_type_params_and_claimed_at.sql](database/migrations/002_job_type_params_and_claimed_at.sql), [003_archive_ownership_and_overview.sql](database/migrations/003_archive_ownership_and_overview.sql), and [003b_retention_function_and_schedule.sql](database/migrations/003b_retention_function_and_schedule.sql).
+1. Run [database/schema.sql](database/schema.sql) in the Supabase SQL Editor for a fresh database (tables, indexes, RLS policies, `job_overview` view, and `volunteer_presence` / `online_volunteers`).
+2. If upgrading from an earlier schema, run migrations in order: [002_job_type_params_and_claimed_at.sql](database/migrations/002_job_type_params_and_claimed_at.sql), [003_archive_ownership_and_overview.sql](database/migrations/003_archive_ownership_and_overview.sql), [003b_retention_function_and_schedule.sql](database/migrations/003b_retention_function_and_schedule.sql), and [004_volunteer_presence.sql](database/migrations/004_volunteer_presence.sql).
 3. Put your Supabase project URL and publishable key (`sb_publishable_...`) in `wwwroot/appsettings.json`.
    > Note: the `run_job_retention` function and its hourly `pg_cron` schedule live only in `003b_retention_function_and_schedule.sql` (enable the `pg_cron` extension in Supabase before running it).
 
@@ -216,7 +219,7 @@ Post a job with seed `compute`, prefix `0000`, and a nonce range containing the 
 * **No result verification except hash re-hash**: For `count_primes` and `collatz_longest`, chunk results are accepted as submitted — there is no cross-volunteer redundancy or cryptographic proof. Only `hash_search` performs a main-thread re-verification step.
 * **Time-based stale chunk release**: Stale chunks are reclaimed after a fixed 2-minute timeout. If a volunteer tab is merely slow (not closed), it may lose its claim and have its result rejected on submit (the conditional `WHERE volunteer_label = mine` guard prevents duplicate writes).
 * **Fixed built-in job types only**: Only `count_primes`, `collatz_longest`, and `hash_search` are supported. Arbitrary user-uploaded programs are out of scope (security risk).
-* **Scale limits of plain Supabase and polling**: The dashboard and job detail pages poll every 5 seconds; this does not scale to hundreds of simultaneous volunteers or millions of chunks. A real system would use websocket subscriptions or a job queue.
+* **Scale limits of plain Supabase and polling**: The dashboard, job detail, and idle Donate pages poll every 5 seconds, and header presence polls every 10 seconds with a 30-second heartbeat; this does not scale to hundreds of simultaneous volunteers or millions of chunks. A real system would use websocket subscriptions or a job queue.
 
 ---
 
