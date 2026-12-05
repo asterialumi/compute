@@ -1,0 +1,147 @@
+@using System.Globalization
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+@if (Enabled && !isHiddenRoute)
+{
+    <div class="ambient-fireflies @(isPaused ? "ambient-fireflies-paused" : "")" aria-hidden="true">
+        @foreach (var dot in fireflies)
+        {
+            <span class="ambient-firefly" style="@dot.Style"></span>
+        }
+    </div>
+}
+
+@code {
+    // Remove an entry to show the layer on that page, or set Enabled to false to turn it off everywhere.
+    [Parameter] public bool Enabled { get; set; } = true;
+    private static readonly string[] HiddenOnPaths = { "docs", "volunteer" };
+
+    private const int FireflyCount = 10;
+
+    private readonly List<FireflySpec> fireflies = new(FireflyCount);
+    private DotNetObjectReference<AmbientFireflies>? selfRef;
+    private int? visibilityHandle;
+    private bool isHiddenRoute;
+    private bool isPaused;
+    private bool disposed;
+
+    protected override void OnInitialized()
+    {
+        if (!Enabled) return;
+
+        isHiddenRoute = IsExcludedPath(Navigation.Uri);
+        Navigation.LocationChanged += HandleLocationChanged;
+
+        var rng = Random.Shared;
+        for (var i = 0; i < FireflyCount; i++)
+        {
+            var x = rng.NextDouble() * 90.0 + 5.0;
+            var y = rng.NextDouble() * 88.0 + 6.0;
+            var size = rng.Next(3, 6); // 3, 4, or 5 px
+            var opacity = 0.12 + rng.NextDouble() * 0.16; // 0.12..0.28
+            var opacityMid = Math.Min(0.35, opacity + 0.04 + rng.NextDouble() * 0.05);
+            var opacityPeak = Math.Max(0.10, opacity - 0.02 - rng.NextDouble() * 0.03);
+            var dx1 = rng.Next(-42, 43);
+            var dy1 = rng.Next(-38, 39);
+            var dx2 = rng.Next(-42, 43);
+            var dy2 = rng.Next(-38, 39);
+            var duration = 18.0 + rng.NextDouble() * 22.0; // 18..40 s
+            var delay = -rng.NextDouble() * duration;
+
+            var style = string.Create(
+                CultureInfo.InvariantCulture,
+                $"--ff-x:{x:F2}%;--ff-y:{y:F2}%;--ff-size:{size}px;--ff-opacity:{opacity:F2};--ff-opacity-mid:{opacityMid:F2};--ff-opacity-peak:{opacityPeak:F2};--ff-dx1:{dx1}px;--ff-dy1:{dy1}px;--ff-dx2:{dx2}px;--ff-dy2:{dy2}px;--ff-duration:{duration:F1}s;--ff-delay:{delay:F1}s;");
+
+            fireflies.Add(new FireflySpec(style));
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || !Enabled || disposed) return;
+
+        selfRef = DotNetObjectReference.Create(this);
+        try
+        {
+            var visible = await JS.InvokeAsync<bool>("computeBridge.isDocumentVisible");
+            isPaused = !visible;
+            visibilityHandle = await JS.InvokeAsync<int>("computeBridge.registerVisibilityHandler", selfRef);
+            if (isPaused && !disposed)
+            {
+                StateHasChanged();
+            }
+        }
+        catch
+        {
+            isPaused = false;
+        }
+    }
+
+    [JSInvokable]
+    public void OnVisibilityChanged(bool visible)
+    {
+        if (disposed) return;
+
+        var nextPaused = !visible;
+        if (nextPaused != isPaused)
+        {
+            isPaused = nextPaused;
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private void HandleLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        if (disposed) return;
+
+        var nextHidden = IsExcludedPath(e.Location);
+        if (nextHidden != isHiddenRoute)
+        {
+            isHiddenRoute = nextHidden;
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private bool IsExcludedPath(string uri)
+    {
+        var relative = Navigation.ToBaseRelativePath(uri);
+        var path = relative.Split('?', '#')[0].Trim('/');
+
+        foreach (var excluded in HiddenOnPaths)
+        {
+            var target = excluded.Trim('/');
+            if (path.Equals(target, StringComparison.OrdinalIgnoreCase) ||
+                path.StartsWith(target + "/", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (disposed) return;
+        disposed = true;
+
+        Navigation.LocationChanged -= HandleLocationChanged;
+
+        if (visibilityHandle.HasValue)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("computeBridge.unregisterVisibilityHandler", visibilityHandle.Value);
+            }
+            catch { }
+            visibilityHandle = null;
+        }
+
+        selfRef?.Dispose();
+        selfRef = null;
+    }
+
+    private readonly record struct FireflySpec(string Style);
+}
