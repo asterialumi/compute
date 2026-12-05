@@ -225,6 +225,21 @@
     background-color: transparent;
   }
 
+  .chunk-preview-cell {
+    width: var(--chunk-preview-size, 16px);
+    height: var(--chunk-preview-size, 16px);
+    border-radius: 1px;
+    flex: none;
+  }
+
+  .chunk-preview-active {
+    background-color: var(--firefly-amber);
+  }
+
+  .chunk-preview-idle {
+    background-color: var(--bg-subpanel);
+  }
+
   .type-card-strip {
     display: flex;
     align-items: stretch;

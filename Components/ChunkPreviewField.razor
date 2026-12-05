@@ -1,0 +1,48 @@
+@* Decorative preview of chunk count tiers under the Post-job slider. *@
+
+@{
+    var clampedMax = Math.Max(1, MaxCount);
+    var clampedCount = Math.Clamp(Count, 1, clampedMax);
+    var (tierCapacity, squarePx) = clampedCount switch
+    {
+        <= 60 => (60, 16),
+        <= 120 => (120, 10),
+        <= 225 => (225, 7),
+        _ => (500, 4)
+    };
+    var slotsShown = Math.Min(tierCapacity, clampedMax);
+}
+
+<div class="space-y-1">
+    <div class="min-h-[2.75rem] sm:h-[2.75rem] rounded border border-[#222d3b] bg-[#0b0f14] p-1 overflow-hidden"
+         aria-hidden="true">
+        <div class="flex flex-wrap content-start gap-[2px]"
+             style="--chunk-preview-size: @(squarePx)px;">
+            @for (int i = 0; i < slotsShown; i++)
+            {
+                <span class="chunk-preview-cell @(i < clampedCount ? "chunk-preview-active" : "chunk-preview-idle")"></span>
+            }
+        </div>
+    </div>
+
+    <div class="min-h-[2rem] sm:min-h-[1rem] flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-[11px] leading-4 font-mono text-[#8b9bb4]">
+        <span class="min-w-0">
+            @EstimateText
+            @if (clampedCount > 200)
+            {
+                <span class="text-[#e5b83a]"> · &gt;200 increases DB round trips</span>
+            }
+            else
+            {
+                <span class="text-[#8b9bb4]/80"> · 10–50 recommended</span>
+            }
+        </span>
+        <span class="shrink-0 tabular-nums text-[#e6edf3]">@clampedCount of @clampedMax</span>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int Count { get; set; } = 15;
+    [Parameter] public int MaxCount { get; set; } = 500;
+    [Parameter] public string EstimateText { get; set; } = "";
+}

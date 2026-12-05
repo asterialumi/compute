@@ -679,19 +679,9 @@
                                class="field w-20 px-2 text-center font-mono shrink-0 @(isChunkInvalid ? "border-red-500/60" : "")" />
                     </div>
 
-                    <div class="text-xs leading-4 text-[#8b9bb4] font-mono bg-[#0b0f14] px-2.5 py-1 rounded border border-[#222d3b] space-y-0.5">
-                        <p class="min-h-[2rem] sm:min-h-[1rem]">@GetChunkEstimateText()</p>
-                        <p class="min-h-[2rem] sm:min-h-[1rem] @(effectiveChunks > 200 ? "text-[#e5b83a]" : "text-[#8b9bb4]/80")">
-                            @if (effectiveChunks > 200)
-                            {
-                                <span>Hint: More than 200 chunks increases database round trips.</span>
-                            }
-                            else
-                            {
-                                <span>Chunks are claimed one at a time (10–50 recommended).</span>
-                            }
-                        </p>
-                    </div>
+                    <ChunkPreviewField Count="@effectiveChunks"
+                                       MaxCount="@effectiveMaxChunks"
+                                       EstimateText="@GetChunkEstimateText()" />
                 </div>
             </div>
         </ChildContent>
