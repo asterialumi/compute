@@ -13,14 +13,22 @@
                     <span class="inline-block h-2 w-2 rounded-full bg-[#e5b83a]" aria-hidden="true"></span>
                 </a>
                 <nav class="flex items-center gap-0.5 sm:gap-2 text-sm font-medium min-w-0">
-                    <NavLink class="px-2 sm:px-3 py-1.5 rounded-md text-[#8b9bb4] hover:text-[#e6edf3] hover:bg-[#17202a] transition-colors whitespace-nowrap" href="" Match="NavLinkMatch.All">
-                        Jobs
+                    <NavLink class="px-1.5 sm:px-3 py-1.5 rounded-md text-[#8b9bb4] hover:text-[#e6edf3] hover:bg-[#17202a] transition-colors whitespace-nowrap"
+                             href=""
+                             Match="NavLinkMatch.All"
+                             aria-label="Jobs List">
+                        <span class="hidden sm:inline" aria-hidden="true">Jobs List</span>
+                        <span class="sm:hidden" aria-hidden="true">Jobs</span>
                     </NavLink>
-                    <NavLink class="px-2 sm:px-3 py-1.5 rounded-md text-[#8b9bb4] hover:text-[#e6edf3] hover:bg-[#17202a] transition-colors whitespace-nowrap" href="volunteer">
-                        Donate a tab
+                    <NavLink class="px-1.5 sm:px-3 py-1.5 rounded-md text-[#8b9bb4] hover:text-[#e6edf3] hover:bg-[#17202a] transition-colors whitespace-nowrap"
+                             href="volunteer"
+                             aria-label="Donate a Tab">
+                        <span class="hidden sm:inline" aria-hidden="true">Donate a Tab</span>
+                        <span class="sm:hidden" aria-hidden="true">Donate</span>
                     </NavLink>
-                    <NavLink class="px-2 sm:px-3 py-1.5 rounded-md text-[#8b9bb4] hover:text-[#e6edf3] hover:bg-[#17202a] transition-colors whitespace-nowrap" href="docs">
-                        Docs
+                    <NavLink class="px-1.5 sm:px-3 py-1.5 rounded-md text-[#8b9bb4] hover:text-[#e6edf3] hover:bg-[#17202a] transition-colors whitespace-nowrap"
+                             href="docs">
+                        About
                     </NavLink>
                 </nav>
             </div>

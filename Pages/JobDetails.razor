@@ -10,12 +10,14 @@
 @inject ToastService Toasts
 @implements IAsyncDisposable
 
+<PageTitle>@(jobOverview != null ? $"{jobOverview.Title} · Compute" : $"Job #{Id} · Compute")</PageTitle>
+
 <div class="space-y-8">
     <!-- Breadcrumb & Actions -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b border-[#222d3b]">
         <div class="space-y-1 min-w-0">
             <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-mono text-[#8b9bb4]">
-                <a href="jobs" class="hover:text-[#e6edf3] transition-colors">← Jobs</a>
+                <a href="jobs" class="hover:text-[#e6edf3] transition-colors">← Jobs List</a>
                 <span>/</span>
                 <span>Job #@Id</span>
                 @if (!isLoading && job != null)
@@ -151,7 +153,7 @@
     {
         <div class="py-16 text-center rounded-lg border border-dashed border-[#222d3b] bg-[#11171e]/50 p-12">
             <p class="text-base text-[#e6edf3] font-medium">Job not found or has been deleted.</p>
-            <a href="jobs" class="text-xs text-[#e5b83a] hover:underline mt-2 inline-block font-mono">Return to jobs queue →</a>
+            <a href="jobs" class="text-xs text-[#e5b83a] hover:underline mt-2 inline-block font-mono">Return to Jobs List →</a>
         </div>
     }
     else
