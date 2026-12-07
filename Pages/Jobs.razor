@@ -411,14 +411,14 @@
                  CloseOnBackdropClick="@(!HasUnsavedPostJobChanges())"
                  OnClose="CloseCreateModal">
         <ChildContent>
-            <div class="space-y-2">
+            <div class="space-y-5">
                 @{
                     var rangeValid = TryGetValidatedRange(out _, out _, out var rangeTotal, out var rangeValidationError);
                     var isRangeFieldsInvalid = !rangeValid;
                 }
 
                 <div>
-                    <span id="post-job-type-label" class="block text-xs font-medium text-[#8b9bb4] mb-1">Job Type</span>
+                    <span id="post-job-type-label" class="block text-xs font-medium text-[#8b9bb4] mb-1.5">Job Type</span>
                     <div class="type-card-strip" role="radiogroup" aria-labelledby="post-job-type-label">
                         @for (int i = 0; i < JobTypeOptions.Length; i++)
                         {
@@ -457,12 +457,12 @@
 
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div class="sm:col-span-2">
-                        <label for="post-job-title" class="block text-xs font-medium text-[#8b9bb4] mb-1">Job Title</label>
+                        <label for="post-job-title" class="block text-xs font-medium text-[#8b9bb4] mb-1.5">Job Title</label>
                         <input id="post-job-title" @bind="newJobTitle" @bind:event="oninput" placeholder="e.g. SHA-256 prefix search (0000)"
                                class="field w-full px-3" />
                     </div>
                     <div>
-                        <div class="flex items-center justify-between gap-2 mb-1">
+                        <div class="flex items-center justify-between gap-2 mb-1.5">
                             <label for="post-job-format" class="text-xs font-medium text-[#8b9bb4]">Output Format</label>
                             <span class="text-[11px] font-mono text-[#8b9bb4] sm:hidden">Default per type</span>
                         </div>
@@ -485,10 +485,10 @@
                     var prefixError = GetHashPrefixError();
                     var prefixValid = prefixError == null;
                     var trimmedPrefix = newHashPrefix.Trim();
-                    <div class="space-y-1">
+                    <div class="space-y-3">
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                                <label for="post-hash-seed" class="block text-xs leading-4 font-medium text-[#8b9bb4] mb-0.5">Seed</label>
+                                <label for="post-hash-seed" class="block text-xs leading-4 font-medium text-[#8b9bb4] mb-1.5">Seed</label>
                                 <input id="post-hash-seed"
                                        @bind="newHashSeed"
                                        @bind:event="oninput"
@@ -498,7 +498,7 @@
                                        class="field w-full px-3 font-mono @(seedInvalid ? "border-red-500/60" : "")" />
                             </div>
                             <div>
-                                <label for="post-hash-prefix" class="block text-xs leading-4 font-medium text-[#8b9bb4] mb-0.5">
+                                <label for="post-hash-prefix" class="block text-xs leading-4 font-medium text-[#8b9bb4] mb-1.5">
                                     Hex Prefix (1–@MaxHashPrefixLength)
                                 </label>
                                 <input id="post-hash-prefix"
@@ -549,9 +549,9 @@
                 {
                     var boardSizeValid = TryGetValidatedNQueensSize(out var validN, out var nQueensError);
                     var knownCount = boardSizeValid ? JobDisplayHelper.GetKnownNQueensCount(validN) : null;
-                    <div class="space-y-1">
+                    <div class="space-y-3">
                         <div>
-                            <div class="flex items-center justify-between gap-2 mb-0.5">
+                            <div class="flex items-center justify-between gap-2 mb-1.5">
                                 <label for="post-nqueens-size" class="block text-xs leading-4 font-medium text-[#8b9bb4]">
                                     Board Size (N = @JobDisplayHelper.NQueensMinBoardSize–@JobDisplayHelper.NQueensMaxBoardSize)
                                 </label>
@@ -591,7 +591,7 @@
                 {
                     var boardSizeValid = TryGetValidatedNQueensSize(out var validN, out _);
                     var placements = (long)validN * validN;
-                    <div class="space-y-1">
+                    <div class="space-y-1.5">
                         <span class="block text-xs leading-4 font-medium text-[#8b9bb4]">Search Space</span>
                         <div class="min-h-[2.25rem] flex items-center text-xs leading-4 font-mono bg-[#0b0f14] px-2.5 py-1.5 rounded border border-[#222d3b]">
                             @if (boardSizeValid)
@@ -611,29 +611,31 @@
                 }
                 else
                 {
-                <div class="space-y-1">
-                    <span class="block text-xs leading-4 font-medium text-[#8b9bb4]">
-                        @(newJobType == "hash_search" ? "Nonce Range" : "Input Range")
-                    </span>
+                <div class="space-y-3">
+                    <div>
+                        <span class="block text-xs leading-4 font-medium text-[#8b9bb4] mb-1.5">
+                            @(newJobType == "hash_search" ? "Nonce Range" : "Input Range")
+                        </span>
 
-                    <div class="grid grid-cols-4 gap-3" role="group" aria-label="Range presets">
-                        @foreach (var preset in RangePresets)
-                        {
-                            var isPresetActive = IsPresetActive(preset.Value);
-                            <button type="button"
-                                    @onclick="() => ApplyRangePreset(preset.Value)"
-                                    disabled="@isSaving"
-                                    aria-pressed="@isPresetActive"
-                                    class="btn w-full px-2 text-xs font-mono @(isPresetActive ? "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a] hover:bg-[#e5b83a]/15" : "btn-secondary")">
-                                <span class="inline-block h-1.5 w-1.5 rounded-full shrink-0 @(isPresetActive ? "bg-[#e5b83a]" : "bg-[#2d3b4e]")" aria-hidden="true"></span>
-                                <span>@preset.Label</span>
-                            </button>
-                        }
+                        <div class="grid grid-cols-4 gap-3" role="group" aria-label="Range presets">
+                            @foreach (var preset in RangePresets)
+                            {
+                                var isPresetActive = IsPresetActive(preset.Value);
+                                <button type="button"
+                                        @onclick="() => ApplyRangePreset(preset.Value)"
+                                        disabled="@isSaving"
+                                        aria-pressed="@isPresetActive"
+                                        class="btn w-full px-2 text-xs font-mono @(isPresetActive ? "border-[#e5b83a] bg-[#e5b83a]/10 text-[#e5b83a] hover:bg-[#e5b83a]/15" : "btn-secondary")">
+                                    <span class="inline-block h-1.5 w-1.5 rounded-full shrink-0 @(isPresetActive ? "bg-[#e5b83a]" : "bg-[#2d3b4e]")" aria-hidden="true"></span>
+                                    <span>@preset.Label</span>
+                                </button>
+                            }
+                        </div>
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                            <label for="post-job-from" class="block text-xs leading-4 font-medium text-[#8b9bb4] mb-0.5">From</label>
+                            <label for="post-job-from" class="block text-xs leading-4 font-medium text-[#8b9bb4] mb-1.5">From</label>
                             <input id="post-job-from"
                                    type="text"
                                    inputmode="numeric"
@@ -646,7 +648,7 @@
                                    class="field w-full px-3 font-mono @(isRangeFieldsInvalid ? "border-red-500/60" : "")" />
                         </div>
                         <div>
-                            <label for="post-job-to" class="block text-xs leading-4 font-medium text-[#8b9bb4] mb-0.5">To</label>
+                            <label for="post-job-to" class="block text-xs leading-4 font-medium text-[#8b9bb4] mb-1.5">To</label>
                             <input id="post-job-to"
                                    type="text"
                                    inputmode="numeric"
@@ -680,35 +682,37 @@
                     var effectiveChunks = GetEffectiveChunkCount();
                     var isChunkInvalid = !IsChunkInputValid();
                 }
-                <div class="space-y-1">
-                    <div class="flex items-center justify-between gap-2">
-                        <label for="post-job-chunks" class="text-xs leading-4 font-medium text-[#8b9bb4]">
-                            Chunks Count (1–@effectiveMaxChunks)
-                        </label>
-                        <span class="text-[11px] leading-4 font-mono text-[#8b9bb4]">
-                            Default 15@(rangeValid && rangeTotal < RangeParser.MaxChunks ? $" · capped at {rangeTotal:N0}" : "")
-                        </span>
-                    </div>
-                    <div class="flex items-center gap-3">
-                        <input id="post-job-chunks-slider"
-                               type="range"
-                               min="@RangeParser.MinChunks"
-                               max="@effectiveMaxChunks"
-                               value="@effectiveChunks"
-                               @oninput="OnChunkSliderInput"
-                               disabled="@(isSaving || effectiveMaxChunks <= 1)"
-                               aria-label="Chunks count slider"
-                               class="compute-range flex-1 min-w-0" />
-                        <input id="post-job-chunks"
-                               type="number"
-                               min="@RangeParser.MinChunks"
-                               max="@effectiveMaxChunks"
-                               value="@GetChunkNumberInputValue()"
-                               @oninput="OnChunkNumberInput"
-                               @onblur="OnChunkNumberBlur"
-                               disabled="@isSaving"
-                               aria-invalid="@(isChunkInvalid ? "true" : null)"
-                               class="field w-20 px-2 text-center font-mono shrink-0 @(isChunkInvalid ? "border-red-500/60" : "")" />
+                <div class="space-y-3">
+                    <div>
+                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                            <label for="post-job-chunks" class="text-xs leading-4 font-medium text-[#8b9bb4]">
+                                Chunks Count (1–@effectiveMaxChunks)
+                            </label>
+                            <span class="text-[11px] leading-4 font-mono text-[#8b9bb4]">
+                                Default 15@(rangeValid && rangeTotal < RangeParser.MaxChunks ? $" · capped at {rangeTotal:N0}" : "")
+                            </span>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <input id="post-job-chunks-slider"
+                                   type="range"
+                                   min="@RangeParser.MinChunks"
+                                   max="@effectiveMaxChunks"
+                                   value="@effectiveChunks"
+                                   @oninput="OnChunkSliderInput"
+                                   disabled="@(isSaving || effectiveMaxChunks <= 1)"
+                                   aria-label="Chunks count slider"
+                                   class="compute-range flex-1 min-w-0" />
+                            <input id="post-job-chunks"
+                                   type="number"
+                                   min="@RangeParser.MinChunks"
+                                   max="@effectiveMaxChunks"
+                                   value="@GetChunkNumberInputValue()"
+                                   @oninput="OnChunkNumberInput"
+                                   @onblur="OnChunkNumberBlur"
+                                   disabled="@isSaving"
+                                   aria-invalid="@(isChunkInvalid ? "true" : null)"
+                                   class="field w-20 px-2 text-center font-mono shrink-0 @(isChunkInvalid ? "border-red-500/60" : "")" />
+                        </div>
                     </div>
 
                     <ChunkPreviewField Count="@effectiveChunks"

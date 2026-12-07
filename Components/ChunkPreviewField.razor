@@ -3,21 +3,21 @@
 @{
     var clampedMax = Math.Max(1, MaxCount);
     var clampedCount = Math.Clamp(Count, 1, clampedMax);
-    var (tierCapacity, squarePx) = clampedCount switch
+    var (tierCapacity, cols, mobilePx, desktopPx, gapPx) = clampedCount switch
     {
-        <= 60 => (60, 16),
-        <= 120 => (120, 10),
-        <= 225 => (225, 7),
-        _ => (500, 4)
+        <= 60 => (60, 30, 7, 17, 2),
+        <= 120 => (120, 40, 5, 12, 2),
+        <= 240 => (240, 48, 4, 9, 2),
+        _ => (500, 50, 4, 4, 1)
     };
     var slotsShown = Math.Min(tierCapacity, clampedMax);
 }
 
-<div class="space-y-1">
-    <div class="min-h-[2.75rem] sm:h-[2.75rem] rounded border border-[#222d3b] bg-[#0b0f14] p-1 overflow-hidden"
+<div class="space-y-2">
+    <div class="h-[4.75rem] flex items-center rounded border border-[#222d3b] bg-[#0b0f14] p-2.5 overflow-hidden"
          aria-hidden="true">
-        <div class="flex flex-wrap content-start gap-[2px]"
-             style="--chunk-preview-size: @(squarePx)px;">
+        <div class="chunk-preview-grid"
+             style="--chunk-cols: @cols; --chunk-size-sm: @(mobilePx)px; --chunk-size-md: @(desktopPx)px; --chunk-gap: @(gapPx)px;">
             @for (int i = 0; i < slotsShown; i++)
             {
                 <span class="chunk-preview-cell @(i < clampedCount ? "chunk-preview-active" : "chunk-preview-idle")"></span>
