@@ -18,7 +18,7 @@
     [Parameter] public bool Enabled { get; set; } = true;
     private static readonly string[] HiddenOnPaths = Array.Empty<string>();
 
-    private const int FireflyCount = 18;
+    private const int FireflyCount = 30;
 
     private readonly List<FireflySpec> fireflies = new(FireflyCount);
     private DotNetObjectReference<AmbientFireflies>? selfRef;
