@@ -1,8 +1,8 @@
-# Compute · Distributed Browser Volunteer Compute
+# Compute
 
 **Compute** is a distributed volunteer compute web application where users post compute-heavy jobs (simulations, brute-force searches, sequence analysis) that exceed a single machine's capacity, and anyone with a browser tab can volunteer/donate spare CPU cycles to process pieces of those jobs and return verified results.
 
-Built for the **Application Development** course milestone at Cebu Institute of Technology – University (CIT-U).
+**Live App:** [https://lumi-compute.pages.dev](https://lumi-compute.pages.dev)
 
 ---
 
@@ -17,7 +17,7 @@ Built for the **Application Development** course milestone at Cebu Institute of 
 
 ## How It Works
 
-1. **Supabase is a shared bulletin board.** It stores jobs, work chunks, and results, and never performs the math itself.
+1. **Supabase acts as a shared bulletin board.** It stores jobs, work chunks, and results, and never performs the math itself.
 2. **Posting a job splits the range.** When a poster submits a job, the range (`start..end`) is divided into contiguous decimal slices (`work_chunks.input_slice`) and inserted in a single batch.
 3. **Volunteers compute in Web Workers.** On the **Donate a Tab** page, clicking **Start donating** starts an auto-loop: the tab claims one `pending` chunk at a time from an active (non-archived, non-deleted) job using a conditional database update, runs the built-in algorithm inside `wwwroot/js/compute-worker.js` so the UI never freezes, submits the result, and claims the next chunk.
 4. **Race safety, Stop-release & stale recovery.** If two tabs try to claim the same chunk simultaneously, only one conditional update succeeds; the other retries. If a tab loses every attempt, the loop checks `job_overview` and retries a few times after a short random delay, so it only stops when nothing is actually claimable. Pressing **Stop** (or navigating away from Donate) terminates the worker and releases the running chunk back to `pending`; if a tab closes abruptly, any `running` chunk with `claimed_at` older than 2 minutes can be reclaimed by another volunteer.
@@ -162,28 +162,21 @@ Every decorative element is isolated behind CSS variables, a single component, o
 
 ---
 
-## Storage Pattern Rationale: Archive & Soft Delete on `jobs`
+## Database Performance & Storage Design
 
-> **Storage Pattern Rationale (4 sentences):**
-> We pair an **Archive** stage (`archived_at`) with **Soft Delete** (`deleted_at`) on `jobs` rather than hard-deleting records. Because distributed jobs split into shared `work_chunks` across many volunteer sessions, hard deletion would orphan or destroy execution telemetry and break auditability. Archiving via `archived_at` moves completed or inactive jobs out of the active queue and stops new claims while keeping results readable, exportable, and restorable. Soft deleting via `deleted_at` (allowed only from Archived or after 30 days of retention) hides obsolete jobs from the app completely while preserving historical data and foreign-key integrity in PostgreSQL.
+### Archive & Soft Delete on `jobs`
 
----
+Compute pairs an **Archive** stage (`archived_at`) with **Soft Delete** (`deleted_at`) on `jobs` rather than hard-deleting records. Because distributed jobs split into shared `work_chunks` across many volunteer sessions, hard deletion would orphan or destroy execution telemetry and break auditability. Archiving via `archived_at` moves completed or inactive jobs out of the active queue and stops new claims while keeping results readable, exportable, and restorable. Soft deleting via `deleted_at` (allowed only from Archived or after 30 days of retention) hides obsolete jobs from the app completely while preserving historical data and foreign-key integrity in PostgreSQL.
 
-## Fast Habits (Database Performance)
+### Query Optimization
 
-This project strictly adheres to the 3 fast database habits:
-
-1. **Habit 1 · Find Rows Quickly with Indexes**:
-   * Indexes defined in [database/schema.sql](database/schema.sql) on `jobs(status)`, `jobs(deleted_at)`, `jobs(archived_at)`, `jobs(owner_label)`, `jobs(created_at desc)`, `work_chunks(job_id)`, and `work_chunks(job_id, status)`.
-2. **Habit 2 · Fetch Only What You Need**:
-   * Filter in the database with `.Where(j => j.DeletedAt == null && j.ArchivedAt == null)` (or `ArchivedAt != null` on Archived) before `.Get()`, ensuring hidden rows never travel over the network.
-   * Paginated queries using `.Range(...)` (`12` jobs per page on the dashboard, `0..499` on Inspect) to avoid unbounded payloads.
-3. **Habit 3 · One Request, Not Many (No N+1 Queries)**:
-   * The dashboard queries `public.job_overview` directly so chunk counts, activity timestamps, and `display_status` arrive in a single request instead of per-card chunk queries.
+* **Indexed lookups**: Indexes defined in [database/schema.sql](database/schema.sql) on `jobs(status)`, `jobs(deleted_at)`, `jobs(archived_at)`, `jobs(owner_label)`, `jobs(created_at desc)`, `work_chunks(job_id)`, and `work_chunks(job_id, status)`.
+* **Server-side filtering & pagination**: Queries filter in PostgreSQL with `.Where(j => j.DeletedAt == null && j.ArchivedAt == null)` (or `ArchivedAt != null` on Archived) before `.Get()` and use `.Range(...)` (`12` jobs per page on the dashboard, `0..499` on Inspect) so hidden or unbounded rows never travel over the network.
+* **Single-request aggregations (no N+1 queries)**: The dashboard queries `public.job_overview` directly so chunk counts, activity timestamps, and `display_status` arrive in a single request instead of per-card chunk queries.
 
 ---
 
-## Running Locally
+## Running & Deploying
 
 **Requires .NET 8 SDK.**
 
@@ -196,32 +189,47 @@ This project strictly adheres to the 3 fast database habits:
 ### 2. Build Styles with Tailwind CLI
 ```powershell
 .\Tools\tailwindcss.exe -i Styles/app.css -o wwwroot/css/app.css --minify
+
 ```
 
-### 3. Run the Application
+### 3. Run Locally
+
 ```powershell
 dotnet run
+
 ```
+
 Then open `http://localhost:5000` or the port displayed in your terminal.
 
 > **Development note (worker cache-busting):** `wwwroot/js/compute-bridge.js` (the Web Worker URL) and `wwwroot/index.html` (the bridge `<script>` tag) carry a manual `?v=` query parameter. Update `?v=` in both places whenever `wwwroot/js/compute-worker.js` or `wwwroot/js/compute-bridge.js` changes so browsers do not keep serving a cached worker, and hard-refresh (`Ctrl+Shift+R`) after JS changes.
 
+### 4. Static Deployment (Cloudflare Pages)
+
+```powershell
+dotnet publish -c Release -o dist
+Set-Content -Path "dist\wwwroot\_redirects" -Value "/* /index.html 200" -NoNewline
+
+```
+
+Upload `dist\wwwroot` to Cloudflare Pages (or any static host configured with SPA fallback routing to `index.html`).
+
 ---
 
-## Testing
+## Testing & Verification
 
 ### `count_primes` — Known-Answer Verification
 
 Verified against `countPrimesSegmented` in `wwwroot/js/compute-worker.js`:
 
 | Range | Primes |
-|---|---|
+| --- | --- |
 | `2..10000` | **1,229** |
 | `2..100000` | **9,592** |
 | `2..1000000` | **78,498** |
 | `2..10000000` | **664,579** |
 
 **Concurrency & speedup** (measured at 15 chunks, range `2..1000000`):
+
 * 1 volunteer tab: **23.6 s**
 * 3 volunteer tabs: **10.2 s**
 
@@ -236,7 +244,7 @@ Verified against `countPrimesSegmented` in `wwwroot/js/compute-worker.js`:
 Verified with Node.js:
 
 | Range | n | Steps |
-|---|---|---|
+| --- | --- | --- |
 | `1..100000` | **77,031** | **350** |
 | `1..1000000` | **837,799** | **524** |
 
@@ -249,7 +257,7 @@ Post a job with seed `compute`, prefix `0000`, and a nonce range containing the 
 Verified with Node.js against `countNQueensSlice` in `wwwroot/js/compute-worker.js` (OEIS A000170):
 
 | Board Size (`N`) | Solutions |
-|---|---|
+| --- | --- |
 | `8` (`8 x 8`) | **92** |
 | `10` (`10 x 10`) | **724** |
 | `12` (`12 x 12`) | **14,200** |
@@ -259,23 +267,9 @@ Verified with Node.js against `countNQueensSlice` in `wwwroot/js/compute-worker.
 
 ## Known Limitations
 
-* **Anonymous access and open RLS**: Row Level Security policies are set to open (allow all) for class testing. A production deployment would restrict reads/writes to authenticated users.
+* **Anonymous access and open RLS**: Row Level Security policies are set to open (allow all) for public prototyping. A multi-tenant deployment would restrict reads/writes to authenticated users.
 * **Cosmetic ownership only (not security)**: Job ownership (`owner_label`) uses the browser's `localStorage` volunteer ID (`vol-xxxx`). Because the publishable anon key and open RLS allow anyone to call the Supabase API directly, and clearing browser storage or switching browsers changes the ID, ownership is strictly a UI convenience rather than access control.
 * **No result verification except hash re-hash**: For `count_primes`, `collatz_longest`, and `n_queens`, chunk results are accepted as submitted — there is no cross-volunteer redundancy or cryptographic proof (Inspect shows the OEIS A000170 known count next to `n_queens` totals for comparison). Only `hash_search` performs a main-thread re-verification step.
 * **Time-based stale chunk release**: Stale chunks are reclaimed after a fixed 2-minute timeout. If a volunteer tab is merely slow (not closed), it may lose its claim and have its result rejected on submit (the conditional `WHERE volunteer_label = mine` guard prevents duplicate writes). Note that `n_queens` chunks cost unevenly because different first-two-row placements have different search tree sizes (edge columns take longer).
-* **Fixed built-in job types only**: Only `count_primes`, `collatz_longest`, `hash_search`, and `n_queens` are supported. Arbitrary user-uploaded programs are out of scope (security risk).
-* **Scale limits of plain Supabase and polling**: The dashboard, job detail, and Donate pages poll every 5 seconds, and header presence polls every 10 seconds with a 30-second heartbeat; this does not scale to hundreds of simultaneous volunteers or millions of chunks. A real system would use websocket subscriptions or a job queue.
-
----
-
-## Milestone Submission Checklist
-
-- [x] `database/schema.sql` saved in the repository with table definitions, indexes, grants, and RLS policies.
-- [x] CRUD operations verified: Create job, Read jobs & chunks, Update chunk status & results, Archive, Restore, and Soft Delete jobs.
-- [x] Fast habits implemented (filtering in database, capped ranges, no N+1 query loops).
-- [x] Double-click protection enabled (`disabled="@isSaving"` / `disabled="@isClaiming"`).
-- [x] Storage pattern explanation (3–5 sentences) included in README.
-- [x] **Security Hygiene**: Only the publishable key (`sb_publishable_...`) is in `wwwroot/appsettings.json`. No secret keys (`sb_secret_...` / `service_role`) or database passwords exist in code or commits.
-- [ ] **Screenshots to include upon submission**:
-  1. Live Web App page showing the Firefly Chunk Field and active volunteer tab.
-  2. Supabase Dashboard Table Editor showing the `jobs` and `work_chunks` rows.
+* **Fixed built-in job types only**: Only `count_primes`, `collatz_longest`, `hash_search`, and `n_queens` are supported. Arbitrary user-uploaded programs are out of scope for browser security.
+* **Scale limits of polling**: The dashboard, job detail, and Donate pages poll every 5 seconds, and header presence polls every 10 seconds with a 30-second heartbeat; higher concurrency would call for websocket subscriptions or a dedicated job queue.
