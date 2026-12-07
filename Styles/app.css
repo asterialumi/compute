@@ -468,8 +468,13 @@
   }
 
   .docs-prose p {
-    margin-bottom: 1rem;
+    margin-bottom: 1.125rem;
     color: rgb(230 237 243 / 0.9);
+  }
+
+  .docs-prose strong {
+    color: var(--text-primary);
+    font-weight: 600;
   }
 
   .docs-prose ul,
