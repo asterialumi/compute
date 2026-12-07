@@ -21,6 +21,7 @@ builder.Services.AddScoped<ChunkClaimService>();
 builder.Services.AddScoped<VolunteerIdentityService>();
 builder.Services.AddScoped<JobLifecycleService>();
 builder.Services.AddScoped<ToastService>();
+builder.Services.AddSingleton<DashboardStateService>();
 builder.Services.AddTransient<VisibilityPoller>();
 builder.Services.AddScoped<PresenceService>();
 

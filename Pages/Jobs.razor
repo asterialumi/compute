@@ -10,6 +10,7 @@
 @inject JobLifecycleService LifecycleService
 @inject VisibilityPoller Poller
 @inject ToastService Toasts
+@inject DashboardStateService DashboardState
 @inject IJSRuntime JS
 @implements IAsyncDisposable
 
@@ -839,6 +840,26 @@
     private string? chunkInputRaw;
     private readonly Dictionary<string, ElementReference> jobTypeCardRefs = new();
 
+    protected override void OnInitialized()
+    {
+        isArchivedView = DashboardState.IsArchivedView;
+        searchText = DashboardState.SearchText;
+        selectedType = DashboardState.SelectedType;
+        selectedState = DashboardState.SelectedState;
+        onlyMine = DashboardState.OnlyMine;
+        currentPage = Math.Max(1, DashboardState.CurrentPage);
+    }
+
+    private void SaveDashboardState()
+    {
+        DashboardState.IsArchivedView = isArchivedView;
+        DashboardState.SearchText = searchText;
+        DashboardState.SelectedType = selectedType;
+        DashboardState.SelectedState = selectedState;
+        DashboardState.OnlyMine = onlyMine;
+        DashboardState.CurrentPage = currentPage;
+    }
+
     protected override async Task OnInitializedAsync()
     {
         myVolunteerLabel = await IdentityService.GetVolunteerLabelAsync();
@@ -861,6 +882,7 @@
         if (isArchivedView == archived) return;
         isArchivedView = archived;
         currentPage = 1;
+        SaveDashboardState();
         ResetViewSnapshot();
         await LoadJobs();
     }
@@ -868,6 +890,7 @@
     private async Task OnSearchInput(ChangeEventArgs e)
     {
         searchText = e.Value?.ToString() ?? "";
+        SaveDashboardState();
 
         searchDebounceCts?.Cancel();
         searchDebounceCts?.Dispose();
@@ -880,6 +903,7 @@
             if (!token.IsCancellationRequested)
             {
                 currentPage = 1;
+                SaveDashboardState();
                 ResetViewSnapshot();
                 await LoadJobs();
             }
@@ -896,6 +920,7 @@
         if (string.IsNullOrEmpty(searchText)) return;
         searchText = "";
         currentPage = 1;
+        SaveDashboardState();
         ResetViewSnapshot();
         await LoadJobs();
     }
@@ -912,6 +937,7 @@
     {
         selectedType = e.Value?.ToString() ?? "";
         currentPage = 1;
+        SaveDashboardState();
         ResetViewSnapshot();
         await LoadJobs();
     }
@@ -920,6 +946,7 @@
     {
         selectedState = e.Value?.ToString() ?? "";
         currentPage = 1;
+        SaveDashboardState();
         ResetViewSnapshot();
         await LoadJobs();
     }
@@ -928,6 +955,7 @@
     {
         onlyMine = !onlyMine;
         currentPage = 1;
+        SaveDashboardState();
         ResetViewSnapshot();
         await LoadJobs();
     }
@@ -945,6 +973,7 @@
         selectedState = "";
         onlyMine = false;
         currentPage = 1;
+        SaveDashboardState();
         ResetViewSnapshot();
         await LoadJobs();
     }
@@ -954,6 +983,7 @@
         var clamped = Math.Clamp(page, 1, TotalPages);
         if (clamped == currentPage) return;
         currentPage = clamped;
+        SaveDashboardState();
         ResetViewSnapshot();
         await LoadJobs();
     }
@@ -990,10 +1020,16 @@
             // Query job_overview so counts and display_status arrive in one paged request.
             var (fetched, count) = await FetchJobsPageAsync(currentPage);
 
-            // Step back if the current page emptied after a refresh/mutation while earlier items remain.
-            if (fetched.Count == 0 && count > 0 && currentPage > 1)
+            // Clamp restored/active page when items were removed, archived, or filtered out.
+            if (count == 0 && currentPage != 1)
             {
-                currentPage = Math.Max(1, Math.Min(currentPage - 1, (int)Math.Ceiling(count / (double)PageSize)));
+                currentPage = 1;
+                SaveDashboardState();
+            }
+            else if (fetched.Count == 0 && count > 0 && currentPage > 1)
+            {
+                currentPage = Math.Max(1, (int)Math.Ceiling(count / (double)PageSize));
+                SaveDashboardState();
                 (fetched, count) = await FetchJobsPageAsync(currentPage);
             }
 
