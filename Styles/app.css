@@ -227,26 +227,15 @@
 
   .chunk-preview-grid {
     display: grid;
-    grid-template-columns: repeat(var(--chunk-cols, 30), var(--chunk-size-sm, 7px));
+    width: 100%;
+    grid-template-columns: repeat(var(--chunk-cols, 20), minmax(0, 1fr));
     gap: var(--chunk-gap, 2px);
   }
 
   .chunk-preview-cell {
-    width: var(--chunk-size-sm, 7px);
-    height: var(--chunk-size-sm, 7px);
+    width: 100%;
+    aspect-ratio: 1 / 1;
     border-radius: 1px;
-    flex: none;
-  }
-
-  @media (min-width: 640px) {
-    .chunk-preview-grid {
-      grid-template-columns: repeat(var(--chunk-cols, 30), var(--chunk-size-md, 17px));
-    }
-
-    .chunk-preview-cell {
-      width: var(--chunk-size-md, 17px);
-      height: var(--chunk-size-md, 17px);
-    }
   }
 
   .chunk-preview-active {

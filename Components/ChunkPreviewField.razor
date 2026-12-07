@@ -3,24 +3,24 @@
 @{
     var clampedMax = Math.Max(1, MaxCount);
     var clampedCount = Math.Clamp(Count, 1, clampedMax);
-    var (tierCapacity, cols, mobilePx, desktopPx, gapPx) = clampedCount switch
+    var (tierCapacity, cols, gapCss) = clampedCount switch
     {
-        <= 60 => (60, 30, 7, 17, 2),
-        <= 120 => (120, 40, 5, 12, 2),
-        <= 240 => (240, 48, 4, 9, 2),
-        _ => (500, 50, 4, 4, 1)
+        <= 60 => (60, 20, "2px"),
+        <= 120 => (120, 24, "2px"),
+        <= 240 => (240, 40, "2px"),
+        _ => (500, 50, "1px")
     };
     var slotsShown = Math.Min(tierCapacity, clampedMax);
 }
 
 <div class="space-y-2">
-    <div class="h-[4.75rem] flex items-center rounded border border-[#222d3b] bg-[#0b0f14] p-2.5 overflow-hidden"
+    <div class="h-auto min-h-[5.5rem] sm:h-32 flex items-center rounded border border-[#222d3b] bg-[#0b0f14] p-2.5 overflow-hidden"
          aria-hidden="true">
-        <div class="chunk-preview-grid"
-             style="--chunk-cols: @cols; --chunk-size-sm: @(mobilePx)px; --chunk-size-md: @(desktopPx)px; --chunk-gap: @(gapPx)px;">
+        <div class="chunk-preview-grid w-full"
+             style="--chunk-cols: @cols; --chunk-gap: @gapCss;">
             @for (int i = 0; i < slotsShown; i++)
             {
-                <span class="chunk-preview-cell @(i < clampedCount ? "chunk-preview-active" : "chunk-preview-idle")"></span>
+                <span class="chunk-preview-cell aspect-square w-full @(i < clampedCount ? "chunk-preview-active" : "chunk-preview-idle")"></span>
             }
         </div>
     </div>

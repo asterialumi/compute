@@ -685,7 +685,7 @@
                     var effectiveChunks = GetEffectiveChunkCount();
                     var isChunkInvalid = !IsChunkInputValid();
                 }
-                <div class="space-y-3">
+                <div>
                     <div>
                         <div class="flex items-center justify-between gap-2 mb-1.5">
                             <label for="post-job-chunks" class="text-xs leading-4 font-medium text-[#8b9bb4]">
@@ -704,7 +704,7 @@
                                    @oninput="OnChunkSliderInput"
                                    disabled="@(isSaving || effectiveMaxChunks <= 1)"
                                    aria-label="Chunks count slider"
-                                   class="compute-range flex-1 min-w-0" />
+                                   class="compute-range flex-1 min-w-0 my-0 block" />
                             <input id="post-job-chunks"
                                    type="number"
                                    min="@RangeParser.MinChunks"
@@ -714,13 +714,15 @@
                                    @onblur="OnChunkNumberBlur"
                                    disabled="@isSaving"
                                    aria-invalid="@(isChunkInvalid ? "true" : null)"
-                                   class="field w-20 px-2 text-center font-mono shrink-0 @(isChunkInvalid ? "border-red-500/60" : "")" />
+                                   class="field w-20 px-2 text-center font-mono shrink-0 my-0 @(isChunkInvalid ? "border-red-500/60" : "")" />
                         </div>
                     </div>
 
-                    <ChunkPreviewField Count="@effectiveChunks"
-                                       MaxCount="@effectiveMaxChunks"
-                                       EstimateText="@GetChunkEstimateText()" />
+                    <div class="mt-3">
+                        <ChunkPreviewField Count="@effectiveChunks"
+                                           MaxCount="@effectiveMaxChunks"
+                                           EstimateText="@GetChunkEstimateText()" />
+                    </div>
                 </div>
             </div>
         </ChildContent>
